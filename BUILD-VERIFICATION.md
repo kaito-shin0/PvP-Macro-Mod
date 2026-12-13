@@ -15,10 +15,10 @@ These are confirmed implementation defects/risks from source inspection, not pro
 ### Tests and environment limits
 
 - Added shared regression checks for corrupt in-memory profiles, executable-only snapshots, simulated action/camera/cleanup exceptions, one-time throwable transfer, and 15 virtual minutes of idle engine ticks.
-- The current workspace has no Java runtime/compiler installed, so the revised Gradle/JUnit builds and new regression checks have **not** been executed locally at this point. No current JAR has been produced from this patch.
-- No Minecraft client is available in this workspace. The requested launch, 10–15 minute world session, repeated GUI/profile actions, emergency stop, world switch, disconnect/re-entry, CPU/memory/GC observation, or Android/Zalith/MobileGlues testing has **not** been run for this patch.
-- Android ARM64, Zalith Launcher and MobileGlues remain unverified. The previous 2.0.0 test evidence below does not apply to these new source changes.
-- The existing GitHub Actions workflow builds/tests each target independently and uploads target-specific artifacts. Trigger it on this branch after the patch is pushed; only a successful run can establish compile/test status and produce current JARs.
+- This workspace has no Java runtime/compiler, so local Gradle execution was unavailable. GitHub Actions run [49075510924](https://github.com/kaito-shin0/PvP-Macro-Mod/actions/runs/49075510924) completed successfully on commit `b0bd00eb850cfbe6ff57dc3e38a43c8e304aa2b9`: both independent 1.21.11 and 26.3 matrix jobs passed `clean build`, the shared JUnit suite, archive verification and artifact upload.
+- The workflow uploaded `PvPMacroController-1.21.11` and `PvPMacroController-26.3` artifacts, each containing a verified JAR and checksum file. Direct artifact transfer into this workspace was blocked when GitHub redirected the download to its external Actions artifact-storage host; download either artifact from the linked run's **Artifacts** section.
+- No Minecraft client is available in this workspace. The requested launch, 10–15 minute real world session, repeated GUI/profile actions, emergency stop, world switch, disconnect/re-entry, CPU/memory/GC observation, or Android/Zalith/MobileGlues testing has **not** been run for this patch. The new 15-minute idle test is a virtual engine test, not an in-game soak test.
+- Android ARM64, Zalith Launcher and MobileGlues remain unverified. The previous 2.0.0 game-client evidence below does not apply to these new source changes.
 
 ## Earlier 2.0.0 baseline record (before this hardening pass)
 

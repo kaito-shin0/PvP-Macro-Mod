@@ -1,0 +1,7 @@
+{
+  "key.category.pvpmacro.controls": "PvP Macro Controller",
+  "key.pvpmacro.settings": "Open PvP Macro Settings",
+  "key.pvpmacro.emergency": "Emergency stop (all profiles)",
+  "key.pvpmacro.finish_step": "Stop after this action",
+  "modmenu.nameTranslation.pvpmacro": "PvP Macro Controller"
+}

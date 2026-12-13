@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "pvpmacro",
+  "version": "${version}",
+  "name": "PvP Macro Controller",
+  "description": "Build and run independent keyboard macros from the pause menu.",
+  "authors": ["PvP Macro Controller"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.pvpmacro.PvpMacroClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "fabric-api": ">=0.169.0",
+    "minecraft": "26.3",
+    "java": ">=25"
+  }
+}

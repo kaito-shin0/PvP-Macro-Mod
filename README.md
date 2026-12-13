@@ -1,0 +1,74 @@
+# PvP Macro Controller 2.0.0
+
+Client-only Fabric mod. Build and manage keyboard-triggered profiles inside Minecraft. No companion, account service, server installation or custom renderer is required by the mod. Check server rules before using macros.
+
+| Minecraft | Runtime | Fabric Loader | Fabric API | File |
+| --- | --- | --- | --- | --- |
+| 1.21.11 | Java 21 | 0.20.1 | 0.141.7+1.21.11 | `PvPMacroController-1.21.11.jar` |
+| 26.3 | Java 25 | 0.20.1 | 0.169.0+26.3 | `PvPMacroController-26.3.jar` |
+
+## Install in Zalith Launcher
+
+1. Back up the instance's `config/` and `options.txt`. Remove all previous copies of PvP Macro Controller, including renamed JARs, from that instance's `mods/`. Do not merge this archive into another mod.
+2. Choose the exact Java Edition version, matching Java runtime and Fabric installation above. Check whether your particular launcher supports the native libraries required by that Minecraft version. In particular, 26.3 uses SDL instead of GLFW.
+3. Copy the matching [Fabric API](https://modrinth.com/mod/fabric-api/versions) and **one** controller JAR into that instance's `mods/`. Don't put the source ZIP, development archives or both targets there.
+4. Restart. Press **B** on the title screen or in a world, or use **Pause > PvP Macro Settings**. There is intentionally no button on the title screen. The editor returns to its previous screen and does not disconnect you.
+5. Use **Options > Controls > Key Binds > PvP Macro Controller** to review global bindings. In Zalith, map free keyboard keys with both press and release events. A touch-only gesture that sends no keyboard event cannot activate a profile. A hardware keyboard may help isolate launcher issues. Android, ARM64, Zalith 2.9 and MobileGlues were not tested.
+
+## First macro
+
+New installations start with one **empty, unbound** profile. You won't find a preset combo. Old saved profiles are retained.
+
+1. Choose **Set key** and press a free key. Esc cancels capture. The editor rejects bindings already used elsewhere. A profile with no key can be edited and previewed but won't run. Change an existing assignment by selecting its key.
+2. Choose **Add Action**. Select Hotbar, Mouse, Camera, Timing or Utility, then a step. Tap the step to edit it, set an extra delay or label, toggle it, duplicate it or remove it. Use the row arrows to reorder. Use `<` / `>` to page on touchscreens, the wheel to scroll or Page Up / Down on a keyboard. Text and number fields use Minecraft input; the numeric editor also has large increment buttons.
+3. Tap the profile name to change its name, description, timing, camera defaults, activation mode or enabled state. **Profiles** loads another profile, creates a blank one or imports one. **Manage** opens the selected profile's options. Duplicates have their own actions and start unbound. Reset clears the selected profile only, retaining its name; deletion and reset require confirmation. Deleting the last profile creates a blank one.
+4. **Beginner** keeps timing simple. Switch to **Advanced** for hold-to-run, timing variation, new-step defaults and recent activity. Switching modes never rewrites the sequence. Turn on hold-to-run to cancel on key release. It still runs only once per press, with no automatic loop.
+5. **Test preview** simulates steps inside the editor. No game input is sent from the preview. Committed edits autosave to disk. Apply checks the binding; Save saves and closes. Back returns to the previous view. Canceling an edited text field asks whether to discard. Inspect any save error before leaving.
+6. Close the editor and press the profile's key in a safe test world. The status display shows enabled/idle state, running name, action count, progress and blocked activations. Activations during a run are rejected, not queued. Z stops immediately at the next client input tick. N stops after an ongoing timed action.
+
+### Global shortcuts
+
+| Default | Use |
+| --- | --- |
+| B | Open settings, including at the title screen |
+| Z | Emergency stop for any profile |
+| N | Finish the current action and stop |
+
+B replaces the old stop default. Z avoids the vanilla Quick Actions key G. All three live in `options.txt` and can be changed in Controls or this editor. Each profile's activation key lives in its own file. A control reassigned later in vanilla or another mod can cause a conflict. Free it in Controls or choose another profile key. Some system or launcher-reserved keys may not reach the client.
+
+### Action behavior
+
+- Select slots 1 through 9, or step forward/backward with wraparound. Click Attack or Use once, hold for a duration, or set a hold to zero and insert a matching release. Remaining holds are released on exit. Holds require Minecraft's **Hold** rather than **Toggle** for that control. Do not hold the same physical input at the same time. Holding attack is not a rapid-click function. The mod refuses shared, unbound or already-pressed attack/use keys instead of firing unrelated actions. Vanilla targeting, item behavior, cooldowns, permission checks and server rules still apply.
+- Turns are **always relative**. Each step adds only the requested vertical and/or horizontal change to the current view, over the configured duration. Positive vertical looks down; positive horizontal turns right. Vertical movement clamps to [-90, 90]. Vertical-only steps never write yaw. Use Restore camera or turn on Restore on finish to restore only axes the macro moved. Cancellation restores moved axes when the original player and world still exist. The mod never writes the old camera into a new player/world.
+- Durations and waits are in milliseconds, not frame counts. Typically 20 client ticks per second, not sub-tick precision. Each tick starts at most one step. The profile's start delay, between-step wait, post-use wait and per-step extra wait are independent. Timing variation is optional and does not change the duration of the Wait action itself.
+- Notifications are local, never commands or chat. Stop ends the sequence; later steps are skipped. There is no in-world activation button. A menu opening, lost focus, death, world or player replacement and disconnection stop the active sequence.
+
+## Files and migration
+
+- `config/pvpmacro/settings.json`: current selection, master switch, HUD, notifications, mode.
+- `config/pvpmacro/profiles/<uuid>.json`: one portable v2 JSON file per profile. Names are not paths. Original v1 `config/pvp-macro-controller.json` is read once on migration, not modified. Check keys after upgrading: the former start key is assigned only to the old active profile, and the global mappings have new IDs.
+- `config/pvpmacro/exchange/`: use Profiles > Manage > Export profile to write a unique file here. Put another v2 JSON profile in that directory and choose Profiles > Import profile. Review the confirmation and enable the new copy after checking it. Conflicting or unavailable bindings are cleared on import. Imports never overwrite a profile by name or ID. Files are limited to 4 MiB; unknown types/fields, malformed JSON, duplicate fields, invalid ranges and control text are rejected. No scripts, paths or packet actions are supported.
+- Corrupt profiles are skipped and kept for recovery; invalid settings and confirmed deletions are saved as `.bak` files when possible. Quit before editing the files manually. To recover a deleted profile, copy its backup to `exchange/` under a new `.json` filename and import it.
+
+## Build and test
+
+From the extracted archive root (or `fabric-mod/` in the full workspace), install JDKs 21 and 25. Gradle 9.8.2 and Loom 1.19.7 run on **JDK 25**, including the Java 21 target. The wrappers pin the Gradle distribution checksum. On Linux/macOS:
+
+```sh
+export JAVA_HOME=/path/to/jdk-25
+export PATH="$JAVA_HOME/bin:$PATH"
+chmod +x 1.21.11/gradlew 26.3/gradlew
+./1.21.11/gradlew -p 1.21.11 clean build --no-daemon -Porg.gradle.java.installations.paths=/path/to/jdk-21,/path/to/jdk-25
+./26.3/gradlew -p 26.3 clean build --no-daemon
+python3 verify.py
+```
+
+Outputs: `1.21.11/build/libs/PvPMacroController-1.21.11.jar` and `26.3/build/libs/PvPMacroController-26.3.jar`. The former uses Loom remapping from official Mojang names to intermediary; the latter uses the unobfuscated SDL game line with no remapping. Shared sources are in `shared/src/main/`. Each target supplies its own key helper, screen access and rendering adapter. Both builds run `shared/src/test/java/dev/pvpmacro/ControllerTest.java`. The verifier checks class headers, namespace, entrypoint, resources, absence of custom mixins, metadata and SHA-256. Run `sha256sum -c SHA256SUMS.txt` beside the downloaded files to check the release bundle.
+
+### GitHub Actions
+
+Commit the **contents** of the source ZIP to the repository root, including `.github/workflows/build.yml` and the wrapper JARs. Under Actions > Build Fabric JARs, choose Run workflow. Open a successful run, scroll to Artifacts and download `PvPMacroController-1.21.11` and/or `PvPMacroController-26.3`. Extract each artifact ZIP to get the JAR and its checksum. Tags matching `v*` trigger a release job only after both independent jobs pass. The workflow is provided, not claimed to have run on GitHub.
+
+### Device and server checks still needed
+
+Start with only the matching API and controller JARs, back up your data, and use a local test world. Verify both entry points, soft keyboard input, controls remapping and profile reload. Test two profiles with different keys; try holding one, interrupting a Wait, changing worlds and disconnecting. Check that held actions release and a vertical turn leaves yaw untouched. Compare the same launcher instance with and without MobileGlues. For multiplayer failures, first compare Fabric + API alone with the same instance plus this mod. Record the exact disconnect text and `logs/latest.log` from startup through the failed attempt. Redact private server addresses, tokens and account data. See `BUILD-VERIFICATION.md` for evidence and limits.

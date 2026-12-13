@@ -1,0 +1,42 @@
+# PvP Macro Controller 2.0.0: build and diagnostic record
+
+## Build
+
+Two independent `clean build` runs succeeded on Linux x86-64 with Gradle 9.8.2, Loom 1.19.7 and a Temurin 25 build JVM. Both ran the shared JUnit storage and engine suites (57 checks per target). Expected invalid-data test cases exercise the logger. Gradle 10 deprecation warnings are not compilation failures. Run `python3 verify.py` to repeat archive checks.
+
+| Game | Java toolchain / bytecode | Loader | API | SHA-256 |
+| --- | --- | --- | --- | --- |
+| 1.21.11 | 21 / 65 | 0.20.1 | 0.141.7+1.21.11 | `45a21001311ec8e175ac5941f1b2ca8b1c4c5084e34fa4337ed5101ad7d5116c` |
+| 26.3 | 25 / 69 | 0.20.1 | 0.169.0+26.3 | `5a4e432da765f5db8090e37b8834b64a3fab622c3f32f5da81660a424bf6d24d` |
+
+Both JARs passed ZIP CRC, actual class version, entrypoint, namespace, language asset, texture and exact game/dependency metadata checks. The 1.21.11 archive uses intermediary names; the 26.3 archive uses unobfuscated names. Neither JAR contains any mod-defined mixin or refmap. Both workflow copies passed actionlint 1.7.12; no hosted workflow or GitHub release has been run here.
+
+## Crash investigation
+
+The supplied exception excerpt describes `pvpmacro.mixins.json:TitleScreenMixin` injecting `pvpmacro$settingsKey` into `class_442.method_25404`. Neither that mixin nor the mixin JSON was in the provided source or its previously bundled source archive. The failing binary cannot be assumed to be the checkout. The full crash report, other installed mods, launcher configuration and failed connection log were not supplied.
+
+Using 1.21.11 intermediary and Yarn 1.21.11+build.6 plus Loom's official Mojang mappings, `class_442` is TitleScreen. `method_25404` is `keyPressed(Lnet/minecraft/class_11908;)Z` (the KeyEvent overload). Inspection with `javap -p` shows Screen declares that handler but TitleScreen does not. A method inherited from a parent is not an injection body on the child. A refmap cannot provide an absent override. The missing-refmap text alone is not evidence that adding a refmap fixes it. There is no old handler to edit in this checkout. 2.0 uses Fabric screen events rather than making that injection optional or suppressing its failure. If the exact mixin reappears, verify the actual instance, remove any old controller build and inspect the reported loaded JARs.
+
+### Changed implementation
+
+- `shared/src/main/java/dev/pvpmacro/PvpMacroClient.java` and `Hotkeys.java`: replace the old H editor / B stop dispatch and auto-opening first-run behavior. Use AFTER_INIT, per-screen key events, a pause-only button, Controls bindings, keyboard-only profile mappings and edge filtering. The screen's parent and pause policy are preserved. Inspect `ClientCompat.java`, `KeyDefaults.java` and `ui/ControllerScreen.java` in each target for real GLFW vs SDL, widget and drawing differences.
+- `ui/RowsScreen.java`, `FormScreen.java`, `ActionsScreen.java`, `EditorScreen.java` and `Overlay.java`: replace the old fixed overlapping controls and duplicate text drawing. The editor pages its rows based on available scaled height. Test preview uses a simulated platform, never player input.
+- `engine/MacroEngine.java`: the old DELAY logged `durationMs` but scheduled only `delayAfterMs`. The new engine schedules real elapsed milliseconds on ticks, uses one snapshot, handles release/stop and checks player/world identity. `RuntimePlatform.java` delivers the click edge Minecraft's handleKeybinds consumes, not merely a held boolean. Only acquired holds are released. `engine/CameraController.java` preserves fractional pitch and untouched axes, and applies incremental relative turns.
+- `engine/ControllerConfig.java`, `MacroProfile.java`, `MacroAction.java`, `ActionType.java`, `config/ConfigStore.java` and `ProfileJson.java`: independent data, empty defaults, safe import, separate profile files and legacy migration. Both target metadata files explicitly require the intended game version and use a client-only entrypoint.
+
+## Runtime checks and limits
+
+The production Fabric JARs were loaded using actual Minecraft clients under X11/Xvfb with software rendering on Linux, not an Android emulator. Tests used a local test identity, not a signed-in production account. Realms and user-property authentication warnings were expected in this setup. The initial test launcher had missing vanilla panorama resources; those were supplied before the GUI checks. No game assets or launch credentials are distributed.
+
+- Confirmed title screens without the controller button, B opening the editor, the empty state and profile editing. Confirmed Pause > PvP Macro Settings > Back in both clients without disconnecting. Checked changed bindings and stored profile data after restarting each version. In 1.21.11 changed B to H via vanilla Controls. In 26.3 changed B to K in the editor and checked K in-world. Checked scaled layouts at 960x600 and 640x480 on desktop. This is not physical touchscreen testing.
+- 1.21.11: created independent R and J profiles, entered a name containing B, rejected a conflicting R, set an individual wait, switched modes and imported a 26.3 profile into a new disabled copy with the duplicate key cleared. Observed a blocked second activation, emergency stop and subsequent valid activation in a local session. Hotbar changed to slot 4, pitch went from 5 to 20 with yaw 15 unchanged, and the local peer observed a vanilla arm swing. This is not evidence of hit registration on a real server.
+- 26.3: created a flat singleplayer world, selected slot 5 via J, opened the editor, navigated through pause and returned. Retested after restarting the client. Duplicated a slot action, changed the copy to slot 8, moved it before slot 5, confirmed deletion and exported the resulting profile. The constrained test host used a reduced render distance for the repeat singleplayer run.
+- Unit checks separately cover relative camera interpolation and clamping, restoration, actual waits, disabled actions, holds/releases, conflicts, no overlap or queue, cancellation, focus/world transitions, JSON validation, independent persistence and migration. Not every item, hold or transition was exercised in-game.
+
+### Multiplayer evidence
+
+The mod does not register custom payloads, change protocol selection, register synchronized game content, intercept login/configuration or change authentication. The Fabric play disconnect listener is cleanup only. A transformation failure before the title menu prevents reaching multiplayer, but does not explain a distinct join failure after startup.
+
+The 1.21.11 production client joined a localhost-only `minecraft-protocol` 1.68.0 test peer (protocol 774). The first fixture omitted vanilla tags and produced a registry-loading error, including missing `minecraft:enchantable/armor`. Supplying game tag data in the peer, without a client change, allowed configuration to finish and the connection to reach play. The minimal peer did not serve terrain: the client continued after the chunk waiting timeout. Observed player-loaded, slot, rotation and swing events and stayed connected through the pause/settings round trip. The connection closed normally when the peer stopped. This verifies limited protocol and input behavior, not a full public server session. The fixture failure is not a diagnosis of the user's server.
+
+Not tested: online authentication, Realms, public/third-party servers, 26.3 multiplayer, arbitrary modpacks, physical touch/key delivery, Android ARM64, Zalith Launcher 2.9 or MobileGlues. To investigate a separate join failure provide the exact disconnect text, sanitized `logs/latest.log` covering the attempt and the client/server versions and mod lists. Compare a clean instance containing only the correct Fabric API and this JAR against the same instance without the controller.

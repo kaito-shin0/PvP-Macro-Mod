@@ -10,9 +10,10 @@ public final class CameraController {
     CameraController(MacroPlatform platform) { this.platform = platform; }
 
     void capture() {
+        movedPitch = movedYaw = false;
+        appliedPitch = appliedYaw = 0;
         originalPitch = platform.pitch();
         originalYaw = platform.yaw();
-        movedPitch = movedYaw = false;
     }
 
     void begin() { appliedPitch = appliedYaw = 0; }

@@ -18,6 +18,7 @@ public final class Hotkeys {
     private final ControllerConfig config;
     private final KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("pvpmacro", "controls"));
     private final List<Press> slots = new ArrayList<>();
+    private final List<Press> active = new ArrayList<>();
     private final Press editor = global("settings", InputConstants.KEY_B);
     private final Press emergency = global("emergency", InputConstants.KEY_Z);
     private final Press graceful = global("finish_step", InputConstants.KEY_N);
@@ -75,6 +76,7 @@ public final class Hotkeys {
     }
 
     public void refresh() {
+        active.clear();
         int i = 0;
         for (MacroProfile p : config.profiles) {
             var key = parse(p.key);
@@ -87,6 +89,7 @@ public final class Hotkeys {
             binding.setDown(false);
             binding.setKey(key);
             binding.profile = p;
+            active.add(binding);
         }
         for (; i < slots.size(); i++) {
             Press unused = slots.get(i);
@@ -132,7 +135,7 @@ public final class Hotkeys {
                 && gameConflict(editor.saveString(), editor).isEmpty();
     }
 
-    private void discard() { for (Press key : slots) key.poll(); }
+    private void discard() { for (Press key : active) key.poll(); }
 
     public void tick(Minecraft client, MacroEngine engine, long now, Runnable open) {
         boolean cancel = emergency.poll();
@@ -160,8 +163,8 @@ public final class Hotkeys {
             return;
         }
         if (!engine.isActive()) held = null;
-        for (Press binding : slots) {
-            if (binding.profile == null || !binding.poll()) continue;
+        for (Press binding : active) {
+            if (!binding.poll()) continue;
             MacroProfile profile = binding.profile;
             String problem = conflict(profile.key, profile, null);
             if (!problem.isEmpty()) engine.block("Blocked: " + problem, now);

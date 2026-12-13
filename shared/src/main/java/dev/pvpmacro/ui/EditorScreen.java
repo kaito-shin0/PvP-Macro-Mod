@@ -29,6 +29,15 @@ abstract class EditorScreen extends ActionsScreen {
         this.game = game;
     }
 
+    @Override public void removed() {
+        super.removed();
+        if (preview != null) {
+            preview.engine.cancel("Preview screen left");
+            preview = null;
+        }
+        logLines = null;
+    }
+
     @Override protected void content() {
         label(x, top + 7 + (size - 8) / 2, fit("PvP Macro  /  " + page.title, w - 104), WHITE);
         button(x + w - 96, top + 6, 96, config.advanced ? "Mode: Advanced" : "Mode: Beginner",

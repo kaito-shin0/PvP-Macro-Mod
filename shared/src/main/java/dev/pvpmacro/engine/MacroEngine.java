@@ -1,5 +1,9 @@
 package dev.pvpmacro.engine;
 
+import dev.pvpmacro.config.ProfileJson;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -8,6 +12,8 @@ import static dev.pvpmacro.engine.ActionType.*;
 
 /** One snapshot, one owner, no request queue. All times are monotonic milliseconds. */
 public final class MacroEngine {
+    private static final Logger LOGGER = LoggerFactory.getLogger("pvpmacro");
+
     public enum State { IDLE, RUNNING, STOPPING, COMPLETE, STOPPED, CANCELLED, ERROR }
 
     private final MacroPlatform platform;
@@ -38,7 +44,13 @@ public final class MacroEngine {
     public int totalSteps() { return run == null ? 0 : run.actions.size(); }
     public String blocked(long now) { return now < blockedUntil ? blocked : ""; }
     public List<String> logs() { return List.copyOf(log); }
-    public RuntimeException lastFailure() { return lastFailure; }
+
+    /** Transfer a failure to the client logger so the throwable and its trace are not retained. */
+    public RuntimeException takeFailure() {
+        RuntimeException failure = lastFailure;
+        lastFailure = null;
+        return failure;
+    }
 
     private void record(String text) {
         if (log.size() == 100) log.removeFirst();
@@ -49,36 +61,54 @@ public final class MacroEngine {
         blockedUntil = now + 2300;
         blocked = reason;
         record(reason);
-        platform.notifyPlayer(reason);
+        notifySafely(reason);
         return false;
     }
 
     public boolean start(MacroProfile profile, long now) {
         if (run != null) return block("Blocked: " + run.name + " is already running", now);
+        if (profile == null) return block("Blocked: no profile is selected", now);
         if (!config.enabled || !profile.enabled) return block("Macros or this profile are disabled", now);
-        if (!platform.ready()) return block("Return to your world first", now);
-        MacroProfile snapshot = profile.copy();
-        snapshot.actions.removeIf(a -> !a.enabled);
-        for (int i = 0; i < snapshot.actions.size(); i++) {
-            if (snapshot.actions.get(i).type == FINISH) {
-                snapshot.actions.subList(i + 1, snapshot.actions.size()).clear();
-                break;
-            }
+        try {
+            ProfileJson.validate(profile);
+        } catch (RuntimeException invalid) {
+            return block("Blocked: invalid profile data (" + describe(invalid) + ")", now);
         }
-        if (snapshot.actions.isEmpty()) return block("No enabled actions in " + profile.name, now);
-        player = platform.player();
-        world = platform.world();
-        camera.capture();
-        run = snapshot;
-        state = State.RUNNING;
-        cursor = 0;
-        due = now + run.startMs;
-        blocked = "";
-        timed = null;
-        lastFailure = null;
-        message = "Starting " + run.name;
-        record(message);
-        return true;
+
+        try {
+            if (!platform.ready()) return block("Return to your world first", now);
+            MacroProfile snapshot = profile.executionCopy();
+            if (snapshot.actions.isEmpty()) return block("No enabled actions in " + profile.name, now);
+
+            Object currentPlayer = platform.player();
+            Object currentWorld = platform.world();
+            if (currentPlayer == null || currentWorld == null) return block("Return to your world first", now);
+            camera.capture();
+            player = currentPlayer;
+            world = currentWorld;
+            run = snapshot;
+            state = State.RUNNING;
+            cursor = 0;
+            due = now + run.startMs;
+            blocked = "";
+            timed = null;
+            lastFailure = null;
+            message = "Starting " + run.name;
+            record(message);
+            LOGGER.info("Started macro '{}' ({} actions)", run.name, run.actions.size());
+            return true;
+        } catch (RuntimeException failure) {
+            player = world = null;
+            run = null;
+            timed = null;
+            cursor = 0;
+            state = State.ERROR;
+            lastFailure = failure;
+            message = "Could not start macro: " + describe(failure);
+            record(message);
+            notifySafely(message);
+            return false;
+        }
     }
 
     private boolean sameSession() {
@@ -110,42 +140,42 @@ public final class MacroEngine {
                 return;
             }
             // Start at most one new step per tick, even after a long frame.
-            MacroAction a = run.actions.get(cursor++);
-            message = a.title();
+            MacroAction action = run.actions.get(cursor++);
+            message = action.title();
             record(cursor + ". " + message);
-            switch (a.type) {
-                case SELECT_SLOT -> platform.select(a.slot);
+            switch (action.type) {
+                case SELECT_SLOT -> platform.select(action.slot);
                 case NEXT_SLOT -> platform.select(platform.slot() % 9 + 1);
                 case PREVIOUS_SLOT -> platform.select((platform.slot() + 7) % 9 + 1);
-                case ATTACK, HOLD_ATTACK -> platform.click(false, a.type.hold());
-                case USE_ITEM, HOLD_USE -> platform.click(true, a.type.hold());
-                case RELEASE_USE, RELEASE_ATTACK -> platform.release(a.type == RELEASE_USE);
+                case ATTACK, HOLD_ATTACK -> platform.click(false, action.type.hold());
+                case USE_ITEM, HOLD_USE -> platform.click(true, action.type.hold());
+                case RELEASE_USE, RELEASE_ATTACK -> platform.release(action.type == RELEASE_USE);
                 case MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT, ROTATE_PITCH -> {
                     camera.begin();
-                    if (a.durationMs == 0) camera.advance(a, 1);
+                    if (action.durationMs == 0) camera.advance(action, 1);
                 }
                 case RESTORE_CAMERA -> camera.restore();
-                case NOTIFY -> { if (config.notifications) platform.notifyPlayer(a.message); }
+                case NOTIFY -> { if (config.notifications) notifySafely(action.message); }
                 case DELAY -> { /* The duration is scheduled below, not slept. */ }
                 case FINISH -> {
                     terminate(State.COMPLETE, "Finished " + run.name);
                     return;
                 }
             }
-            if (a.type.timed() && a.durationMs > 0) {
-                timed = a;
+            if (action.type.timed() && action.durationMs > 0) {
+                timed = action;
                 began = now;
-            } else after(a, now);
-        } catch (RuntimeException e) {
-            lastFailure = e;
-            terminate(State.ERROR, "Step " + cursor + ": " + e.getMessage());
+            } else after(action, now);
+        } catch (RuntimeException failure) {
+            lastFailure = failure;
+            terminate(State.ERROR, "Step " + cursor + " failed: " + describe(failure));
         }
     }
 
-    private void after(MacroAction a, long now) {
-        int delay = a.delayAfterMs;
+    private void after(MacroAction action, long now) {
+        int delay = action.delayAfterMs;
         if (cursor < totalSteps()) delay += run.betweenMs;
-        if (a.type == USE_ITEM || a.type == HOLD_USE) delay += run.afterUseMs;
+        if (action.type == USE_ITEM || action.type == HOLD_USE) delay += run.afterUseMs;
         if (run.jitterMs > 0) delay += ThreadLocalRandom.current().nextInt(-run.jitterMs, run.jitterMs + 1);
         due = now + Math.max(0, delay);
     }
@@ -163,31 +193,62 @@ public final class MacroEngine {
 
     private void terminate(State end, String reason) {
         if (run == null) return;
-        boolean restore = run.restoreOnFinish || end != State.COMPLETE;
+        MacroProfile finished = run;
+        boolean restore = finished.restoreOnFinish || end != State.COMPLETE;
         state = end;
         run = null;
         timed = null;
         message = reason;
-        try {
-            try { platform.release(true); } finally { platform.release(false); }
-        } catch (RuntimeException failure) {
-            failCleanup(failure);
-        }
+
+        RuntimeException cleanupFailure = null;
+        try { platform.release(true); }
+        catch (RuntimeException failure) { cleanupFailure = failure; }
+        try { platform.release(false); }
+        catch (RuntimeException failure) { cleanupFailure = combine(cleanupFailure, failure); }
         try {
             if (restore && sameSession()) camera.restore();
         } catch (RuntimeException failure) {
-            failCleanup(failure);
+            cleanupFailure = combine(cleanupFailure, failure);
         } finally {
+            // Never retain the old player or world, even when one cleanup operation fails.
             player = world = null;
         }
+        if (cleanupFailure != null) failCleanup(cleanupFailure);
+
         record(message);
-        if (config.notifications || state == State.ERROR) platform.notifyPlayer(message);
+        if (state == State.COMPLETE) LOGGER.info("Completed macro '{}'", finished.name);
+        else if (state == State.STOPPED) LOGGER.info("Stopped macro '{}'", finished.name);
+        else if (state == State.CANCELLED && ("Emergency stop".equals(reason) || "Disconnected".equals(reason))) {
+            LOGGER.info("Cancelled macro '{}': {}", finished.name, reason);
+        } else if (state == State.CANCELLED) LOGGER.debug("Cancelled macro '{}': {}", finished.name, reason);
+        if (config.notifications || state == State.ERROR) notifySafely(message);
+    }
+
+    private static RuntimeException combine(RuntimeException first, RuntimeException next) {
+        if (first == null) return next;
+        if (first != next) first.addSuppressed(next);
+        return first;
+    }
+
+    private void notifySafely(String text) {
+        try {
+            platform.notifyPlayer(text);
+        } catch (RuntimeException failure) {
+            if (lastFailure == null) lastFailure = failure;
+            else if (lastFailure != failure) lastFailure.addSuppressed(failure);
+        }
     }
 
     private void failCleanup(RuntimeException problem) {
-        if (lastFailure != null) problem.addSuppressed(lastFailure);
+        if (lastFailure != null && lastFailure != problem) problem.addSuppressed(lastFailure);
         lastFailure = problem;
-        message = "Could not restore a control: " + problem.getMessage();
+        message = "Macro cleanup failed: " + describe(problem);
         state = State.ERROR;
+    }
+
+    private static String describe(RuntimeException failure) {
+        String text = failure.getMessage();
+        if (text == null || text.isBlank()) text = failure.getClass().getSimpleName();
+        return text.length() <= 240 ? text : text.substring(0, 237) + "...";
     }
 }

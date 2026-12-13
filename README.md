@@ -1,4 +1,4 @@
-# PvP Macro Controller 2.0.0
+# PvP Macro Controller 2.0.1
 
 Client-only Fabric mod. Build and manage keyboard-triggered profiles inside Minecraft. No companion, account service, server installation or custom renderer is required by the mod. Check server rules before using macros.
 
@@ -42,6 +42,12 @@ B replaces the old stop default. Z avoids the vanilla Quick Actions key G. All t
 - Turns are **always relative**. Each step adds only the requested vertical and/or horizontal change to the current view, over the configured duration. Positive vertical looks down; positive horizontal turns right. Vertical movement clamps to [-90, 90]. Vertical-only steps never write yaw. Use Restore camera or turn on Restore on finish to restore only axes the macro moved. Cancellation restores moved axes when the original player and world still exist. The mod never writes the old camera into a new player/world.
 - Durations and waits are in milliseconds, not frame counts. Typically 20 client ticks per second, not sub-tick precision. Each tick starts at most one step. The profile's start delay, between-step wait, post-use wait and per-step extra wait are independent. Timing variation is optional and does not change the duration of the Wait action itself.
 - Notifications are local, never commands or chat. Stop ends the sequence; later steps are skipped. There is no in-world activation button. A menu opening, lost focus, death, world or player replacement and disconnection stop the active sequence.
+
+## Stability diagnostics
+
+The client log records macro start/completion and emergency stops at a low volume, and records unexpected input, execution, cleanup, storage, menu, or renderer exceptions with their stack traces. Routine idle ticks and individual successful steps are not written to the game log. Recoverable action or notification failures are contained by the client-side macro boundary; failed input release or camera restoration is reported as a cleanup error. If custom HUD/settings painting fails, it is disabled for that session after logging so a renderer incompatibility does not repeatedly crash the client. Recent step/status information remains available in the editor's bounded activity view.
+
+This hardening pass cannot identify a specific real-world crash without the affected instance's evidence. If Minecraft still crashes, please provide the complete crash report and `logs/latest.log` from that launch, the exact Minecraft/Java/Fabric/API versions and mod list, and whether it reproduces with only this mod plus Fabric API. For Zalith/MobileGlues, include launcher/runtime and renderer versions. Redact account tokens, private server addresses and personal data. The report is needed to distinguish a mod exception from a renderer, launcher, Java runtime, or other-mod failure.
 
 ## Files and migration
 

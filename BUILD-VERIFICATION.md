@@ -1,6 +1,28 @@
-# PvP Macro Controller 2.0.0: build and diagnostic record
+# PvP Macro Controller 2.0.1: verification and diagnostic record
 
-## Build
+## Current hardening pass
+
+### Code-level findings and changes
+
+- The pause/title shortcut was registered each time a qualifying screen initialized, with no per-screen idempotence guard. Reinitializing the same screen (for example, after a size change) could add duplicate handlers. Registration is now once per weakly tracked screen instance.
+- `ConfigStore` retained the complete serialized JSON text for every loaded profile and settings file solely to detect outside edits. It now keeps compact SHA-256 fingerprints and preserves the same overwrite protection; saves remain tied to explicit edits rather than gameplay ticks.
+- The HUD rebuilt status/progress strings and measured font widths during every render. It now snapshots state on client ticks and caches the text layout until the state or GUI width changes.
+- Macro starts now validate in-memory profile data and copy only enabled, reachable steps through the first Stop action. Runtime exceptions at start/step/cleanup are contained, both input releases are attempted independently, notification errors do not abort the sequence, and world/player references are always cleared during termination.
+- Menu/input/macro/rendering exceptions are logged with subsystem labels. Macro lifecycle logs are limited to start/complete/emergency-stop events; per-step events remain in the existing bounded activity log. A custom HUD/settings painter disables itself for the session after a logged runtime failure rather than repeating the same renderer exception every frame. UI preview state is cancelled on screen removal, and the editor clears its parent reference when returning to the prior screen.
+
+These are confirmed implementation defects/risks from source inspection, not proof that they caused the reported delayed crash. The user supplied no current crash report or `latest.log`, and the crash has not been reproduced here. Do not treat this hardening as confirmation that the specific 1–5 minute crash is fixed.
+
+### Tests and environment limits
+
+- Added shared regression checks for corrupt in-memory profiles, executable-only snapshots, simulated action/camera/cleanup exceptions, one-time throwable transfer, and 15 virtual minutes of idle engine ticks.
+- The current workspace has no Java runtime/compiler installed, so the revised Gradle/JUnit builds and new regression checks have **not** been executed locally at this point. No current JAR has been produced from this patch.
+- No Minecraft client is available in this workspace. The requested launch, 10–15 minute world session, repeated GUI/profile actions, emergency stop, world switch, disconnect/re-entry, CPU/memory/GC observation, or Android/Zalith/MobileGlues testing has **not** been run for this patch.
+- Android ARM64, Zalith Launcher and MobileGlues remain unverified. The previous 2.0.0 test evidence below does not apply to these new source changes.
+- The existing GitHub Actions workflow builds/tests each target independently and uploads target-specific artifacts. Trigger it on this branch after the patch is pushed; only a successful run can establish compile/test status and produce current JARs.
+
+## Earlier 2.0.0 baseline record (before this hardening pass)
+
+### Build evidence (2.0.0 baseline only)
 
 Two independent `clean build` runs succeeded on Linux x86-64 with Gradle 9.8.2, Loom 1.19.7 and a Temurin 25 build JVM. Both ran the shared JUnit storage and engine suites (57 checks per target). Expected invalid-data test cases exercise the logger. Gradle 10 deprecation warnings are not compilation failures. Run `python3 verify.py` to repeat archive checks.
 
@@ -11,7 +33,7 @@ Two independent `clean build` runs succeeded on Linux x86-64 with Gradle 9.8.2, 
 
 Both JARs passed ZIP CRC, actual class version, entrypoint, namespace, language asset, texture and exact game/dependency metadata checks. The 1.21.11 archive uses intermediary names; the 26.3 archive uses unobfuscated names. Neither JAR contains any mod-defined mixin or refmap. Both workflow copies passed actionlint 1.7.12; no hosted workflow or GitHub release has been run here.
 
-## Crash investigation
+### Crash investigation recorded for the 2.0.0 baseline
 
 The supplied exception excerpt describes `pvpmacro.mixins.json:TitleScreenMixin` injecting `pvpmacro$settingsKey` into `class_442.method_25404`. Neither that mixin nor the mixin JSON was in the provided source or its previously bundled source archive. The failing binary cannot be assumed to be the checkout. The full crash report, other installed mods, launcher configuration and failed connection log were not supplied.
 
@@ -24,7 +46,7 @@ Using 1.21.11 intermediary and Yarn 1.21.11+build.6 plus Loom's official Mojang 
 - `engine/MacroEngine.java`: the old DELAY logged `durationMs` but scheduled only `delayAfterMs`. The new engine schedules real elapsed milliseconds on ticks, uses one snapshot, handles release/stop and checks player/world identity. `RuntimePlatform.java` delivers the click edge Minecraft's handleKeybinds consumes, not merely a held boolean. Only acquired holds are released. `engine/CameraController.java` preserves fractional pitch and untouched axes, and applies incremental relative turns.
 - `engine/ControllerConfig.java`, `MacroProfile.java`, `MacroAction.java`, `ActionType.java`, `config/ConfigStore.java` and `ProfileJson.java`: independent data, empty defaults, safe import, separate profile files and legacy migration. Both target metadata files explicitly require the intended game version and use a client-only entrypoint.
 
-## Runtime checks and limits
+### Runtime checks recorded for the 2.0.0 baseline
 
 The production Fabric JARs were loaded using actual Minecraft clients under X11/Xvfb with software rendering on Linux, not an Android emulator. Tests used a local test identity, not a signed-in production account. Realms and user-property authentication warnings were expected in this setup. The initial test launcher had missing vanilla panorama resources; those were supplied before the GUI checks. No game assets or launch credentials are distributed.
 

@@ -97,10 +97,14 @@ public final class ProfileJson {
     }
 
     public static void validate(MacroProfile p) {
-        require(p.schema == 2 && UUID.fromString(p.id).toString().equals(p.id), "Invalid profile ID or format");
+        require(p != null, "Missing profile");
+        require(p.schema == 2 && p.id != null, "Invalid profile ID or format");
+        try { require(UUID.fromString(p.id).toString().equals(p.id), "Invalid profile ID or format"); }
+        catch (IllegalArgumentException error) { throw new IllegalArgumentException("Invalid profile ID or format", error); }
         require(clean(p.name, 60) && !p.name.isBlank(), "Enter a profile name");
         require(clean(p.description, 160), "Invalid description");
-        require(p.key.isEmpty() || p.key.matches("key\\.keyboard\\.[a-z0-9._-]{1,48}"), "Invalid keyboard key");
+        require(p.key != null && (p.key.isEmpty() || p.key.matches("key\\.keyboard\\.[a-z0-9._-]{1,48}")), "Invalid keyboard key");
+        require(p.actions != null, "Missing action list");
         require(Math.abs(p.defaultPitchOffset) <= 180, "Invalid camera amount");
         for (int value : new int[]{p.defaultCameraMs, p.defaultDelayMs, p.startMs, p.betweenMs, p.afterUseMs}) {
             require(value >= 0 && value <= 60000, "Time must be 0 to 60000 ms");

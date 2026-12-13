@@ -94,6 +94,57 @@ public final class ControllerTest {
         check(v2.name.equals("Legacy") && v2.actions.getFirst().durationMs == 123 && Files.readString(file).equals(v1), "v1 migrated in place without replacement");
     }
 
+    @Test void stability() {
+        ControllerConfig c = new ControllerConfig();
+        MacroProfile profile = c.activeProfile();
+        Platform out = new Platform();
+        MacroEngine engine = new MacroEngine(out, c);
+
+        profile.add(SELECT_SLOT).slot = 0;
+        check(!engine.start(profile, 0) && !engine.isActive(), "invalid in-memory data is rejected before execution");
+        profile.actions.clear();
+        profile.add(SELECT_SLOT).slot = 4;
+        profile.add(SELECT_SLOT).enabled = false;
+        profile.add(FINISH);
+        profile.add(SELECT_SLOT).slot = 8;
+        var execution = profile.executionCopy();
+        check(execution.actions.size() == 2 && execution.actions.getLast().type == FINISH,
+                "execution snapshot skips disabled and unreachable steps");
+
+        profile.actions.clear();
+        profile.add(ATTACK);
+        out.failClick = true;
+        check(engine.start(profile, 10), "valid profile starts before injected failure");
+        engine.tick(10);
+        check(!engine.isActive() && engine.state() == MacroEngine.State.ERROR,
+                "unexpected action exception terminates only the macro");
+        RuntimeException failure = engine.takeFailure();
+        check(failure != null && failure.getMessage().contains("simulated click"), "macro failure is available to diagnostics");
+        check(engine.takeFailure() == null, "reported throwable is released");
+
+        out.failClick = false;
+        out.failRelease = true;
+        check(engine.start(profile, 20), "macro can start after an action error");
+        engine.tick(20);
+        engine.tick(21);
+        RuntimeException cleanup = engine.takeFailure();
+        check(!engine.isActive() && engine.state() == MacroEngine.State.ERROR && out.releases >= 4,
+                "cleanup attempts both input releases and ends the run");
+        check(cleanup != null && cleanup.getSuppressed().length > 0, "cleanup failures preserve diagnostic context");
+
+        out.failRelease = false;
+        out.failPitchRead = true;
+        check(!engine.start(profile, 30) && engine.state() == MacroEngine.State.ERROR,
+                "camera capture errors do not escape macro start");
+        check(engine.takeFailure() != null, "start errors can be logged and released");
+        out.failPitchRead = false;
+
+        MacroEngine idle = new MacroEngine(out, c);
+        for (int tick = 0; tick < 15 * 60 * 20; tick++) idle.tick(tick * 50L);
+        check(!idle.isActive() && idle.logs().isEmpty() && idle.state() == MacroEngine.State.IDLE,
+                "fifteen virtual idle minutes do not start tasks or grow logs");
+    }
+
     @Test void execution() {
         ControllerConfig c = new ControllerConfig();
         var p = c.activeProfile();
@@ -170,22 +221,30 @@ public final class ControllerTest {
     }
 
     private static final class Platform implements MacroPlatform {
-        boolean focus = true, use, attack;
-        int slot = 1, clicks;
+        boolean focus = true, use, attack, failClick, failRelease, failPitchRead;
+        int slot = 1, clicks, releases;
         float x, y;
         String last = "";
         Object session = new Object();
         public Object player() { return this; }
         public Object world() { return session; }
         public boolean ready() { return focus; }
-        public float pitch() { return x; }
+        public float pitch() { if (failPitchRead) throw new IllegalStateException("simulated camera read"); return x; }
         public float yaw() { return y; }
         public void pitch(float n) { x = n; }
         public void yaw(float n) { y = n; }
         public int slot() { return slot; }
         public void select(int n) { slot = n; }
-        public void click(boolean right, boolean hold) { clicks++; if (right) use = hold; else attack = hold; }
-        public void release(boolean right) { if (right) use = false; else attack = false; }
+        public void click(boolean right, boolean hold) {
+            if (failClick) throw new IllegalStateException("simulated click failure");
+            clicks++;
+            if (right) use = hold; else attack = hold;
+        }
+        public void release(boolean right) {
+            releases++;
+            if (right) use = false; else attack = false;
+            if (failRelease) throw new IllegalStateException("simulated release failure");
+        }
         public void notifyPlayer(String message) { last = message; }
     }
 }

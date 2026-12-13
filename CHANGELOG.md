@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0 — parallel action groups
+
+- Add named, described Run Together groups with configurable start and completion waits; retain ordinary Run One After Another steps before and after any number of groups.
+- Add parallel-member editing for add, edit, enable/disable, reorder, duplicate, delete, duration, and per-action wait settings; groups can also be duplicated or removed.
+- Coordinate enabled group members on the client tick scheduler without threads. The parent macro waits for every member's duration and independent wait, with bounded finite actions and a group timeout.
+- Detect conflicting hotbar writes, same-button mouse states, overlapping camera axes, multiple different notifications, Stop actions, indefinite holds, nested groups, and conflicting runtime key mappings. Show a reason and sequential/compatible alternative before execution.
+- Combine orthogonal pitch/yaw movement in one camera update. Compatible item use, hotbar selection, camera actions, and independent delays can share a group.
+- Extend the existing profile JSON with optional group fields; older profile files remain readable. Nested groups are intentionally unsupported.
+- Add regression tests for same-tick starts, parent waiting, pre/post group waits, multiple groups, conflict messages, cancellation/world replacement, and profile round trips.
+
+Logical same-tick starts are client-side coordination only. Minecraft/server processing order is not guaranteed to be simultaneous. The mod continues to use normal vanilla client input and sends no fabricated packets or validation bypasses.
+
 ## 2.0.1 — stability and performance hardening
 
 - Make pause/title-screen settings-key listeners idempotent across screen reinitialization and weakly track screens to avoid retaining old screen instances.

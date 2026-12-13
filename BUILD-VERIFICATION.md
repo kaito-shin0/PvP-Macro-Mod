@@ -1,6 +1,20 @@
-# PvP Macro Controller 2.0.1: verification and diagnostic record
+# PvP Macro Controller 2.1.0: feature and verification record
 
-## Current hardening pass
+## Parallel action feature
+
+- Profile JSON remains schema 2. New parallel-group fields are optional, so profiles created before 2.1.0 still load. Groups store a name, description, start delay, group completion wait, and ordinary child actions. Nested groups are rejected deliberately.
+- The tick scheduler launches all enabled group members in one client tick without worker threads. It applies separate action durations/waits, composes orthogonal camera axes, waits for every enabled child, enforces a finite-hold rule and a bounded group timeout, and clears the entire scheduler on cancellation/disconnect/world replacement.
+- Compatibility checks run both in the editor and before execution. Direct hotbar writes (identical slot choices are allowed), attack/use state conflicts, overlapping camera axes, stop/nested groups, indefinite holds, distinct notifications, and runtime control-key conflicts produce warnings and sequential alternatives.
+- Added JUnit coverage for profile save/load and old-profile compatibility; same-tick action starts; parent waiting; multiple groups with sequential steps around them; independent start/action/group waits; camera progress; compatibility diagnostics; emergency/world cancellation; and post-cancel reuse.
+- No real Minecraft client or Android/Zalith/MobileGlues environment is available here. In-game/server timing, touch input, 1.21.11 and 26.3 runtime behavior, and performance soak remain unverified. Same-client-tick starts do not imply simultaneous server processing.
+
+### Verification status
+
+- `git diff --check`, Python verifier syntax and resource JSON checks pass.
+- Local Gradle build/JUnit execution is unavailable because this workspace has no JDK (`JAVA_HOME` unset and no `java` on `PATH`).
+- GitHub Actions verification for 2.1.0 is pending on this pull request. The successful 2.0.1 CI runs below predate the parallel-action source changes and do not verify them.
+
+## Earlier 2.0.1 hardening pass
 
 ### Code-level findings and changes
 

@@ -18,7 +18,8 @@ public enum ActionType {
     RESTORE_CAMERA(Group.CAMERA, "Restore camera", "Return only the directions this macro moved to their starting values."),
     DELAY(Group.TIMING, "Wait", "Wait before continuing. 1000 milliseconds is one second."),
     FINISH(Group.UTILITY, "Stop macro", "End here and release any held controls. Later steps will not run."),
-    NOTIFY(Group.UTILITY, "Show notification", "Show a private reminder. It is never sent to chat or the server.");
+    NOTIFY(Group.UTILITY, "Show notification", "Show a private reminder. It is never sent to chat or the server."),
+    PARALLEL(Group.UTILITY, "Parallel Action Group", "Run compatible actions together during the same client tick.");
 
     public enum Group {
         HOTBAR("Hotbar"), MOUSE("Mouse"), CAMERA("Camera"), TIMING("Timing"), UTILITY("Utility");

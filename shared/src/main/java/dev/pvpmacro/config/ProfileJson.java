@@ -23,7 +23,7 @@ public final class ProfileJson {
             "holdToRun", "restoreOnFinish", "defaultPitchOffset", "defaultCameraMs", "defaultDelayMs",
             "startMs", "betweenMs", "afterUseMs", "jitterMs", "actions");
     private static final Set<String> ACTION = Set.of("type", "enabled", "note", "message", "slot", "pitch", "yaw",
-            "durationMs", "delayAfterMs");
+            "durationMs", "delayAfterMs", "groupName", "description", "startDelayMs", "children");
 
     private ProfileJson() {}
 
@@ -71,7 +71,7 @@ public final class ProfileJson {
             String name = field.getKey();
             require(allowed.contains(name), "Unknown field: " + name);
             JsonElement value = field.getValue();
-            if (name.equals("actions")) {
+            if (name.equals("actions") || name.equals("children")) {
                 require(value.isJsonArray(), "Expected a list of actions");
                 for (JsonElement step : value.getAsJsonArray()) {
                     require(step.isJsonObject() && step.getAsJsonObject().has("type"), "Missing action type");
@@ -82,7 +82,7 @@ public final class ProfileJson {
             require(value.isJsonPrimitive(), "Invalid " + name);
             JsonPrimitive primitive = value.getAsJsonPrimitive();
             boolean ok = switch (name) {
-                case "id", "name", "description", "key", "type", "note", "message", "selected" -> primitive.isString();
+                case "id", "name", "description", "groupName", "key", "type", "note", "message", "selected" -> primitive.isString();
                 case "holdToRun", "enabled", "restoreOnFinish", "advanced", "notifications", "showHud" -> primitive.isBoolean();
                 case "pitch", "yaw", "defaultPitchOffset" -> primitive.isNumber() && Float.isFinite(primitive.getAsFloat());
                 default -> primitive.isNumber() && primitive.getAsString().matches("[0-9]{1,6}");
@@ -110,13 +110,30 @@ public final class ProfileJson {
             require(value >= 0 && value <= 60000, "Time must be 0 to 60000 ms");
         }
         require(p.jitterMs >= 0 && p.jitterMs <= 1000, "Timing variation must be 0 to 1000 ms");
-        for (var a : p.actions) {
-            require(a != null && a.type != null, "Unsupported action");
-            require(a.slot >= 1 && a.slot <= 9, "Slot must be 1 to 9");
-            require(Math.abs(a.pitch) <= 180 && Math.abs(a.yaw) <= 360, "Invalid camera turn");
-            require(a.durationMs >= 0 && a.durationMs <= 60000 && a.delayAfterMs >= 0 && a.delayAfterMs <= 60000,
-                    "Time must be 0 to 60000 ms");
-            require(clean(a.note, 120) && clean(a.message, 120), "Invalid action text");
+        for (var action : p.actions) validateAction(action, false);
+    }
+
+    private static void validateAction(MacroAction action, boolean nested) {
+        require(action != null && action.type != null, "Unsupported action");
+        require(action.slot >= 1 && action.slot <= 9, "Slot must be 1 to 9");
+        require(Math.abs(action.pitch) <= 180 && Math.abs(action.yaw) <= 360, "Invalid camera turn");
+        require(action.durationMs >= 0 && action.durationMs <= 60000
+                        && action.delayAfterMs >= 0 && action.delayAfterMs <= 60000
+                        && action.startDelayMs >= 0 && action.startDelayMs <= 60000,
+                "Time must be 0 to 60000 ms");
+        require(clean(action.note, 120) && clean(action.message, 120), "Invalid action text");
+
+        if (action.type == ActionType.PARALLEL) {
+            require(!nested, "Parallel groups cannot be nested");
+            require(clean(action.groupName, 60) && !action.groupName.isBlank(), "Enter a parallel group name");
+            require(action.description == null || clean(action.description, 160), "Invalid parallel group description");
+            require(action.children != null, "Missing parallel group action list");
+            for (MacroAction child : action.children) validateAction(child, true);
+        } else {
+            require(action.children == null || action.children.isEmpty(), "Only parallel groups can contain actions");
+            require(action.startDelayMs == 0, "Only parallel groups can have a start delay");
+            require(action.groupName == null || action.groupName.isEmpty(), "Only parallel groups can have a group name");
+            require(action.description == null || action.description.isEmpty(), "Only parallel groups can have a group description");
         }
     }
 

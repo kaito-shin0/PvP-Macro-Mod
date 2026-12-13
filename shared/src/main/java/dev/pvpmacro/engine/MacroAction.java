@@ -1,5 +1,8 @@
 package dev.pvpmacro.engine;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static dev.pvpmacro.engine.ActionType.*;
 
 /** Pitch follows Minecraft's sign convention: positive looks down. */
@@ -13,11 +16,22 @@ public final class MacroAction {
     public boolean enabled = true;
     public String note = "";
     public String message = "";
+    /** Group-only metadata. Existing action fields and v2 profiles remain readable. */
+    public String groupName;
+    public String description;
+    public int startDelayMs;
+    /** Null for ordinary actions; nested groups are intentionally not supported. */
+    public List<MacroAction> children;
 
     public MacroAction() {}
 
     public MacroAction(ActionType type, MacroProfile profile) {
         this.type = type;
+        if (type == PARALLEL) {
+            groupName = "Parallel Action Group";
+            description = "";
+            children = new ArrayList<>();
+        }
         if (type == DELAY) durationMs = profile.defaultDelayMs;
         if (type.hold()) durationMs = 500;
         if (type == NOTIFY) message = "Step reached";
@@ -39,6 +53,13 @@ public final class MacroAction {
         a.enabled = enabled;
         a.note = note;
         a.message = message;
+        a.groupName = groupName;
+        a.description = description;
+        a.startDelayMs = startDelayMs;
+        if (children != null) {
+            a.children = new ArrayList<>(children.size());
+            for (MacroAction child : children) a.children.add(child == null ? null : child.copy());
+        }
         return a;
     }
 
@@ -70,8 +91,17 @@ public final class MacroAction {
             case MOVE_RIGHT, MOVE_LEFT -> type.title + " " + degrees(Math.abs(yaw));
             case ROTATE_PITCH -> "Turn " + degrees(pitch) + " / " + degrees(yaw);
             case NOTIFY -> "Show: " + message;
+            case PARALLEL -> (groupName == null || groupName.isBlank() ? "Parallel Action Group" : groupName)
+                    + " (" + enabledChildren() + " actions)";
             default -> type.title;
         };
+    }
+
+    public int enabledChildren() {
+        if (children == null) return 0;
+        int count = 0;
+        for (MacroAction child : children) if (child != null && child.enabled) count++;
+        return count;
     }
 
     public static String degrees(float n) {

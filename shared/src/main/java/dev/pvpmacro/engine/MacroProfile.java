@@ -53,7 +53,11 @@ public final class MacroProfile {
         copy.jitterMs = jitterMs;
         for (MacroAction action : actions) {
             if (executableOnly && !action.enabled) continue;
-            copy.actions.add(action.copy());
+            MacroAction snapshot = action.copy();
+            if (executableOnly && snapshot.type == ActionType.PARALLEL && snapshot.children != null) {
+                snapshot.children.removeIf(child -> child == null || !child.enabled);
+            }
+            copy.actions.add(snapshot);
             if (executableOnly && action.type == ActionType.FINISH) break;
         }
         return copy;

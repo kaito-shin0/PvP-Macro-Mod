@@ -13,21 +13,28 @@ def verify(target, jar):
         assert not archive.testzip()
         meta = json.loads(archive.read("fabric.mod.json"))
         assert meta["schemaVersion"] == 1 and meta["environment"] == "client"
-        assert meta["id"] == "pvpmacro" and meta["version"] == f"2.0.1+{target}"
+        assert meta["id"] == "pvpmacro" and meta["version"] == f"2.1.0+{target}"
         assert meta["entrypoints"] == {"client": ["dev.pvpmacro.PvpMacroClient"]}
         assert meta["depends"] == {"fabric-api": ">=" + api, "fabricloader": ">=0.20.1",
                                    "minecraft": target, "java": f">={java}"}
         assert "mixins" not in meta and not any("mixin" in p.lower() for p in archive.namelist())
         assert archive.read("assets/pvpmacro/textures/gui/chest.png").startswith(b"\x89PNG")
         assert json.loads(archive.read("assets/pvpmacro/lang/en_us.json"))["key.pvpmacro.settings"]
-        for name in ("PvpMacroClient", "engine/MacroEngine", "engine/CameraController", "engine/MacroProfile",
-                     "Hotkeys", "ClientCompat", "RuntimePlatform", "config/ConfigStore", "config/ProfileJson",
-                     "ui/EditorScreen", "ui/ControllerScreen", "ui/Overlay", "ui/ActionsScreen"):
+        for name in ("PvpMacroClient", "engine/MacroEngine", "engine/MacroEngine$ParallelRun",
+                     "engine/MacroEngine$ParallelTask", "engine/ActionCompatibility", "engine/CameraController",
+                     "engine/MacroProfile", "engine/MacroAction", "Hotkeys", "ClientCompat", "RuntimePlatform",
+                     "config/ConfigStore", "config/ProfileJson", "ui/EditorScreen", "ui/ControllerScreen",
+                     "ui/Overlay", "ui/ActionsScreen"):
             bytecode = archive.read(f"dev/pvpmacro/{name}.class")
             assert bytecode[:4] == bytes.fromhex("cafebabe")
             assert int.from_bytes(bytecode[6:8], "big") == java + 44
         engine = archive.read("dev/pvpmacro/engine/MacroEngine.class")
         assert b"executionCopy" in engine and b"takeFailure" in engine
+        assert b"advanceParallel" in engine and b"validateParallelStart" in engine
+        compatibility = archive.read("dev/pvpmacro/engine/ActionCompatibility.class")
+        assert b"hotbar" in compatibility and b"nested" in compatibility
+        macro_action = archive.read("dev/pvpmacro/engine/MacroAction.class")
+        assert b"children" in macro_action and b"startDelayMs" in macro_action
         overlay = archive.read("dev/pvpmacro/ui/Overlay.class")
         assert b"update" in overlay and b"drawFrame" in overlay
         entry = archive.read("dev/pvpmacro/PvpMacroClient.class")

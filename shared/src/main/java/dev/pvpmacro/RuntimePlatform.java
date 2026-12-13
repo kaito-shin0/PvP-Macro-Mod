@@ -24,12 +24,14 @@ public final class RuntimePlatform implements MacroPlatform {
     public int slot() { return mc().player.getInventory().getSelectedSlot() + 1; }
     public void select(int slot) { mc().player.getInventory().setSelectedSlot(Math.clamp(slot, 1, 9) - 1); }
 
-    public void click(boolean use, boolean hold) {
+    private KeyMapping checkedInput(boolean use, boolean hold) { return checkedInput(use, hold, true); }
+
+    private KeyMapping checkedInput(boolean use, boolean hold, boolean checkPressed) {
         var options = mc().options;
         KeyMapping input = use ? options.keyUse : options.keyAttack;
         String action = use ? "Use" : "Attack";
         if (input.isUnbound()) throw new IllegalStateException("Assign a control for " + action);
-        if (input.isDown()) throw new IllegalStateException("Release " + action + " first");
+        if (checkPressed && input.isDown()) throw new IllegalStateException("Release " + action + " first");
         if (hold && (use ? options.toggleUse() : options.toggleAttack()).get()) {
             throw new IllegalStateException("Switch " + action + " from Toggle to Hold first");
         }
@@ -39,12 +41,45 @@ public final class RuntimePlatform implements MacroPlatform {
                 throw new IllegalStateException(action + " shares a key. Check Controls");
             }
         }
+        return input;
+    }
+
+    public void click(boolean use, boolean hold) {
+        KeyMapping input = checkedInput(use, hold);
         if (hold) {
             if (use) holdingUse = true; else holdingAttack = true;
             input.setDown(true);
         }
         // A held state alone is not a click; Minecraft consumes the click edge in handleKeybinds().
         KeyMapping.click(KeyDefaults.bound(input));
+    }
+
+    @Override public void validateParallel(dev.pvpmacro.engine.MacroAction group) {
+        validateParallel(group, false);
+    }
+
+    @Override public void validateParallelStart(dev.pvpmacro.engine.MacroAction group) {
+        validateParallel(group, true);
+    }
+
+    private void validateParallel(dev.pvpmacro.engine.MacroAction group, boolean checkPressed) {
+        if (group == null || group.children == null) return;
+        boolean attack = false, attackHold = false, use = false, useHold = false;
+        for (var child : group.children) {
+            if (child == null || !child.enabled) continue;
+            if (child.type == dev.pvpmacro.engine.ActionType.ATTACK || child.type == dev.pvpmacro.engine.ActionType.HOLD_ATTACK) {
+                attack = true;
+                attackHold |= child.type == dev.pvpmacro.engine.ActionType.HOLD_ATTACK;
+            } else if (child.type == dev.pvpmacro.engine.ActionType.USE_ITEM || child.type == dev.pvpmacro.engine.ActionType.HOLD_USE) {
+                use = true;
+                useHold |= child.type == dev.pvpmacro.engine.ActionType.HOLD_USE;
+            }
+        }
+        KeyMapping attackKey = attack ? checkedInput(false, attackHold, checkPressed) : null;
+        KeyMapping useKey = use ? checkedInput(true, useHold, checkPressed) : null;
+        if (attackKey != null && useKey != null && attackKey.same(useKey)) {
+            throw new IllegalStateException("Attack and Use share one key. Assign separate Controls bindings before running this group.");
+        }
     }
 
     public void release(boolean use) {

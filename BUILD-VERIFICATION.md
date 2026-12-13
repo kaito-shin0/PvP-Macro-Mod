@@ -12,7 +12,9 @@
 
 - `git diff --check`, Python verifier syntax and resource JSON checks pass.
 - Local Gradle build/JUnit execution is unavailable because this workspace has no JDK (`JAVA_HOME` unset and no `java` on `PATH`).
-- GitHub Actions verification for 2.1.0 is pending on this pull request. The successful 2.0.1 CI runs below predate the parallel-action source changes and do not verify them.
+- GitHub Actions run [49085106056](https://github.com/kaito-shin0/PvP-Macro-Mod/actions/runs/49085106056) passed on commit `9b105b766e940db6c9f489212fe187c3c3a695e4`. Both independent 1.21.11 and 26.3 jobs completed `clean build`, the shared JUnit suite, archive/bytecode verification and artifact upload successfully.
+- The run uploaded `PvPMacroController-1.21.11` and `PvPMacroController-26.3` artifacts (JAR plus SHA-256 file; 30-day retention). Download them from the run's **Artifacts** section. The tag-only GitHub Release job was skipped, as expected for a pull-request run.
+- This verifies compilation, automated tests and archive contents—not live gameplay or server-side simultaneity. No Minecraft client or Android/Zalith/MobileGlues run was performed.
 
 ## Earlier 2.0.1 hardening pass
 

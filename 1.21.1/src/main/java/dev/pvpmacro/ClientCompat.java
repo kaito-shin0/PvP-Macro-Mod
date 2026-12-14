@@ -32,6 +32,9 @@ public final class ClientCompat {
         player.displayClientMessage(message, true);
     }
 
+    public static int selectedSlot(LocalPlayer player) { return player.getInventory().selected; }
+    public static void selectSlot(LocalPlayer player, int slot) { player.getInventory().selected = slot; }
+
     public static boolean isDebugCategory(KeyMapping mapping) {
         return "key.categories.debug".equals(mapping.getCategory());
     }

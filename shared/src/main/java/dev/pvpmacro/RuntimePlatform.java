@@ -21,8 +21,8 @@ public final class RuntimePlatform implements MacroPlatform {
     public float yaw() { return mc().player.getYRot(); }
     public void pitch(float value) { mc().player.setXRot(value); }
     public void yaw(float value) { mc().player.setYRot(value); }
-    public int slot() { return mc().player.getInventory().getSelectedSlot() + 1; }
-    public void select(int slot) { mc().player.getInventory().setSelectedSlot(Math.clamp(slot, 1, 9) - 1); }
+    public int slot() { return ClientCompat.selectedSlot(mc().player) + 1; }
+    public void select(int slot) { ClientCompat.selectSlot(mc().player, Math.clamp(slot, 1, 9) - 1); }
 
     private KeyMapping checkedInput(boolean use, boolean hold) { return checkedInput(use, hold, true); }
 

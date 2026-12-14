@@ -30,7 +30,7 @@ public final class ControllerScreen extends EditorScreen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
-        return handleKeyPressed(event.key(), event.scancode(), event.modifiers()) || super.keyPressed(event);
+        return handleKeyPressed(event.key(), event.keycode(), event.modifiers()) || super.keyPressed(event);
     }
 
     public static void registerHud(Overlay overlay) {

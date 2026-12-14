@@ -46,6 +46,6 @@ public final class ClientCompat {
 
     public static void registerMenuKeyHandler(Screen screen, KeyPressHandler handler) {
         ScreenKeyboardEvents.allowKeyPress(screen).register((current, event) ->
-                handler.allow(current, event.key(), event.scancode(), event.modifiers()));
+                handler.allow(current, event.key(), event.keycode(), event.modifiers()));
     }
 }

@@ -18,7 +18,7 @@ import java.util.UUID;
 /** Closed, data-only exchange format. No expressions, commands, paths or polymorphic adapters. */
 public final class ProfileJson {
     public static final int MAX_BYTES = 4 * 1024 * 1024;
-    private static final Gson GSON = new GsonBuilder().setStrictness(Strictness.STRICT).setPrettyPrinting().create();
+    private static final Gson GSON = GsonCompat.builder().setPrettyPrinting().create();
     private static final Set<String> PROFILE = Set.of("schema", "id", "name", "description", "key", "enabled",
             "holdToRun", "restoreOnFinish", "defaultPitchOffset", "defaultCameraMs", "defaultDelayMs",
             "startMs", "betweenMs", "afterUseMs", "jitterMs", "actions");
@@ -57,7 +57,7 @@ public final class ProfileJson {
     static JsonObject object(String json) {
         require(json.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES, "File exceeds 4 MiB");
         try (JsonReader reader = new JsonReader(new StringReader(json))) {
-            reader.setStrictness(Strictness.STRICT);
+            GsonCompat.strict(reader);
             scan(reader, 0);
             require(reader.peek() == JsonToken.END_DOCUMENT, "Extra data after profile");
         } catch (IOException ex) {

@@ -23,7 +23,7 @@ def verify(target, jar):
         for name in ("PvpMacroClient", "engine/MacroEngine", "engine/MacroEngine$ParallelRun",
                      "engine/MacroEngine$ParallelTask", "engine/ActionCompatibility", "engine/CameraController",
                      "engine/MacroProfile", "engine/MacroAction", "Hotkeys", "KeyDefaults", "ClientCompat", "RuntimePlatform",
-                     "config/ConfigStore", "config/ProfileJson", "ui/EditorScreen", "ui/ControllerScreen",
+                     "config/ConfigStore", "config/ProfileJson", "config/GsonCompat", "ui/EditorScreen", "ui/ControllerScreen",
                      "ui/Overlay", "ui/ActionsScreen", "KeyPressHandler", "KeyDefaults$PressKeyMapping"):
             bytecode = archive.read(f"dev/pvpmacro/{name}.class")
             assert bytecode[:4] == bytes.fromhex("cafebabe")
@@ -39,11 +39,14 @@ def verify(target, jar):
         assert b"update" in overlay and b"drawFrame" in overlay
         controller_screen = archive.read("dev/pvpmacro/ui/ControllerScreen.class")
         key_defaults = archive.read("dev/pvpmacro/KeyDefaults.class")
+        gson_compat = archive.read("dev/pvpmacro/config/GsonCompat.class")
         if target == "1.21.1":
             assert b"HudRenderCallback" in controller_screen and b"HudElementRegistry" not in controller_screen
             assert b"key.categories.pvpmacro.controls" in key_defaults
+            assert b"setLenient" in gson_compat and b"Strictness" not in gson_compat
         else:
             assert b"HudElementRegistry" in controller_screen and b"HudRenderCallback" not in controller_screen
+            assert b"Strictness" in gson_compat
         entry = archive.read("dev/pvpmacro/PvpMacroClient.class")
         compat = archive.read("dev/pvpmacro/ClientCompat.class")
         assert (b"net/minecraft/class_310" if java == 21 else b"net/minecraft/client/Minecraft") in entry

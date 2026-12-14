@@ -10,7 +10,6 @@ import dev.pvpmacro.engine.MacroProfile;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.function.Consumer;
@@ -214,17 +213,17 @@ abstract class FormScreen extends RowsScreen {
         }
     }
 
-    @Override public boolean keyPressed(KeyEvent event) {
-        if (modal == Modal.KEY && event.key() != InputConstants.KEY_ESCAPE) {
-            String error = keys.assign(target, target == null ? profile : null, event);
+    @Override protected boolean handleKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (modal == Modal.KEY && keyCode != InputConstants.KEY_ESCAPE) {
+            String error = keys.assign(target, target == null ? profile : null, keyCode, scanCode, modifiers);
             if (error.isEmpty()) { hide(); changed(); }
             else say(error + ". Try another key.");
             return true;
         }
-        if (modal == Modal.TEXT && (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
+        if (modal == Modal.TEXT && (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER)) {
             submit();
             return true;
         }
-        return super.keyPressed(event);
+        return super.handleKeyPressed(keyCode, scanCode, modifiers);
     }
 }

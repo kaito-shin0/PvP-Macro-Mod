@@ -10,6 +10,8 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
 /** Disk operations only on initial load and explicit editor commits, never per gameplay tick. */
@@ -35,7 +37,7 @@ public final class ConfigStore {
                     MacroProfile p = ProfileJson.decode(json);
                     if (!path.equals(file(p))) throw new IOException("Profile ID does not match its filename");
                     config.profiles.add(p);
-                    known.put(path, json);
+                    known.put(path, fingerprint(json));
                 } catch (IOException | RuntimeException ex) {
                     warn("Unreadable profiles skipped. Originals kept in profiles/", ex);
                 }
@@ -67,7 +69,7 @@ public final class ConfigStore {
             if (Files.exists(settings)) {
                 String json = read(settings);
                 ControllerConfig loaded = ProfileJson.settings(json);
-                known.put(settings, json);
+                known.put(settings, fingerprint(json));
                 return loaded;
             }
         } catch (RuntimeException | IOException ex) {
@@ -143,25 +145,42 @@ public final class ConfigStore {
         return Files.readString(path, StandardCharsets.UTF_8);
     }
 
+    private static String fingerprint(String content) {
+        return fingerprint(content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String fingerprint(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+        }
+    }
+
     private void checkOriginal(Path path) throws IOException {
-        if (Files.exists(path, LinkOption.NOFOLLOW_LINKS) && !read(path).equals(known.get(path))) {
-            throw new IOException("File changed outside the editor. Export a copy first.");
+        if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+            String expected = known.get(path);
+            if (expected == null || !fingerprint(read(path)).equals(expected)) {
+                throw new IOException("File changed outside the editor. Export a copy first.");
+            }
         }
     }
 
     private void write(Path path, String json) throws IOException {
-        if (json.equals(known.get(path)) && Files.exists(path)) return;
-        if (json.getBytes(StandardCharsets.UTF_8).length > ProfileJson.MAX_BYTES) throw new IOException("Profile exceeds 4 MiB");
+        byte[] data = json.getBytes(StandardCharsets.UTF_8);
+        if (data.length > ProfileJson.MAX_BYTES) throw new IOException("Profile exceeds 4 MiB");
+        String current = fingerprint(data);
+        if (current.equals(known.get(path)) && Files.exists(path)) return;
         checkOriginal(path);
         Path temp = Files.createTempFile(path.getParent(), ".save-", ".tmp");
         try {
-            Files.writeString(temp, json, StandardCharsets.UTF_8);
+            Files.write(temp, data);
             if (!known.containsKey(path)) Files.move(temp, path);
             else {
                 try { Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
                 catch (AtomicMoveNotSupportedException ex) { Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING); }
             }
-            known.put(path, json);
+            known.put(path, current);
         } finally { Files.deleteIfExists(temp); }
     }
 
@@ -178,8 +197,9 @@ public final class ConfigStore {
             failure = "";
             return true;
         } catch (RuntimeException | IOException ex) {
-            LOGGER.error("Could not save PvP Macro Controller settings", ex);
-            failure = "Not saved: " + ex.getMessage();
+            String message = "Not saved: " + ex.getMessage();
+            if (!message.equals(failure)) LOGGER.error("Could not save PvP Macro Controller settings", ex);
+            failure = message;
             return false;
         }
     }

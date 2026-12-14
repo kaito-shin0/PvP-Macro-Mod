@@ -4,22 +4,24 @@ import dev.pvpmacro.ClientCompat;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /** Reflow in scaled GUI pixels. Only visible rows have widgets, so offscreen items can't steal focus. */
 abstract class RowsScreen extends Screen {
-    protected static final net.minecraft.resources.Identifier CHEST = net.minecraft.resources.Identifier.fromNamespaceAndPath("pvpmacro", "textures/gui/chest.png");
+    private static final Logger LOGGER = LoggerFactory.getLogger("pvpmacro");
     protected static final int LILAC = 0xFFC0ADFF, MINT = 0xFF86E4BD, WHITE = 0xFFF9F8FF, MUTED = 0xFFBBBED1, WARN = 0xFFFFBE80;
-    protected final Screen parent;
+    protected Screen parent;
     protected int x, w, top, bottom, size, first, count, offset, footer, pitch;
     private final List<Row> rows = new ArrayList<>();
     private final List<Label> labels = new ArrayList<>();
     private int chestY, chestSize, tabX, tabWidth;
+    private boolean paintFailed;
 
     @FunctionalInterface protected interface Row { void at(int y); }
     private record Label(int x, int y, String text, int color) {}
@@ -31,7 +33,11 @@ abstract class RowsScreen extends Screen {
 
     @Override public boolean isPauseScreen() { return parent != null && parent.isPauseScreen(); }
 
-    protected void leave() { ClientCompat.openScreen(minecraft, parent); }
+    protected void leave() {
+        Screen target = parent;
+        parent = null;
+        if (target != null) ClientCompat.openScreen(minecraft, target);
+    }
 
     protected abstract void build();
     protected abstract void drawStatus(Canvas canvas);
@@ -113,13 +119,23 @@ abstract class RowsScreen extends Screen {
         return dy != 0 && scroll(dy < 0 ? 1 : -1);
     }
 
-    @Override public boolean keyPressed(KeyEvent event) {
-        if (event.key() == InputConstants.KEY_PAGEUP) return scroll(-count);
-        if (event.key() == InputConstants.KEY_PAGEDOWN) return scroll(count);
-        return super.keyPressed(event);
+    protected boolean handleKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == InputConstants.KEY_PAGEUP) return scroll(-count);
+        if (keyCode == InputConstants.KEY_PAGEDOWN) return scroll(count);
+        return false;
     }
 
     final void paint(Canvas canvas) {
+        if (paintFailed) return;
+        try {
+            paintFrame(canvas);
+        } catch (RuntimeException failure) {
+            paintFailed = true;
+            LOGGER.error("Settings GUI decoration failed; disabling custom painting for this screen", failure);
+        }
+    }
+
+    private void paintFrame(Canvas canvas) {
         canvas.fill(0, 0, width, height, 0x780D0E1A);
         canvas.fill(x - 8, top, x + w + 8, bottom, 0xF5151726);
         canvas.fill(x - 8, top, x + w + 8, top + 2, 0xFFA38AFF);

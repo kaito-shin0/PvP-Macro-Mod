@@ -6,9 +6,7 @@ import dev.pvpmacro.engine.MacroEngine;
 import dev.pvpmacro.engine.MacroProfile;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,8 +14,8 @@ import java.util.List;
 /** Global keys live in Controls. Reusable vanilla mappings for profiles are owned by their JSON files. */
 public final class Hotkeys {
     private final ControllerConfig config;
-    private final KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("pvpmacro", "controls"));
     private final List<Press> slots = new ArrayList<>();
+    private final List<Press> active = new ArrayList<>();
     private final Press editor = global("settings", InputConstants.KEY_B);
     private final Press emergency = global("emergency", InputConstants.KEY_Z);
     private final Press graceful = global("finish_step", InputConstants.KEY_N);
@@ -29,30 +27,27 @@ public final class Hotkeys {
     }
 
     private Press global(String name, int code) {
-        Press mapping = new Press("key.pvpmacro." + name, code, category);
-        KeyDefaults.register(mapping);
-        return mapping;
+        return new Press("key.pvpmacro." + name, code, true);
     }
 
-    public KeyMapping editor() { return editor; }
-    public KeyMapping emergency() { return emergency; }
-    public KeyMapping graceful() { return graceful; }
+    public KeyMapping editor() { return editor.mapping; }
+    public KeyMapping emergency() { return emergency.mapping; }
+    public KeyMapping graceful() { return graceful.mapping; }
 
-    private static final class Press extends KeyMapping {
+    /** A small wrapper keeps shared profile logic independent of version-specific key categories. */
+    private static final class Press {
+        final KeyMapping mapping;
         boolean edge;
         MacroProfile profile;
 
-        Press(String name, int code, Category category) { super(name, KeyDefaults.inputType(), code, category); }
-
-        @Override public void setDown(boolean down) {
-            if (down && !isDown()) edge = true;
-            super.setDown(down);
+        Press(String name, int code, boolean register) {
+            mapping = KeyDefaults.createPressMapping(name, code, register, () -> edge = true);
         }
 
         boolean poll() {
             // A short launcher tap may be released before the tick. Drain repeats, never replay them.
             boolean clicked = false;
-            while (consumeClick()) clicked = true;
+            while (mapping.consumeClick()) clicked = true;
             boolean result = clicked && edge;
             edge = false;
             return result;
@@ -75,24 +70,25 @@ public final class Hotkeys {
     }
 
     public void refresh() {
+        active.clear();
         int i = 0;
         for (MacroProfile p : config.profiles) {
             var key = parse(p.key);
             if (key == null || !p.enabled) continue;
-            // Vanilla registers KeyMapping instances on construction. Reuse slots so deletes and
-            // re-imports never leave extra listeners or grow the vanilla registry indefinitely.
-            if (slots.size() <= i) slots.add(new Press("key.pvpmacro.slot." + i, InputConstants.UNKNOWN.getValue(), category));
+            // Reuse a bounded set of vanilla mappings so deletes/re-imports cannot grow the registry.
+            if (slots.size() <= i) slots.add(new Press("key.pvpmacro.slot." + i, InputConstants.UNKNOWN.getValue(), false));
             Press binding = slots.get(i++);
             binding.poll();
-            binding.setDown(false);
-            binding.setKey(key);
+            binding.mapping.setDown(false);
+            binding.mapping.setKey(key);
             binding.profile = p;
+            active.add(binding);
         }
         for (; i < slots.size(); i++) {
             Press unused = slots.get(i);
             unused.profile = null;
-            unused.setDown(false);
-            unused.setKey(InputConstants.UNKNOWN);
+            unused.mapping.setDown(false);
+            unused.mapping.setKey(InputConstants.UNKNOWN);
             unused.poll();
         }
         KeyMapping.resetMapping();
@@ -108,14 +104,14 @@ public final class Hotkeys {
     private static String gameConflict(String key, KeyMapping changing) {
         for (KeyMapping other : Minecraft.getInstance().options.keyMappings) {
             // F3 combinations are not ordinary single-key bindings (notably F3+B).
-            if (other != changing && !other.isUnbound() && other.getCategory() != KeyMapping.Category.DEBUG
+            if (other != changing && !other.isUnbound() && !ClientCompat.isDebugCategory(other)
                     && key.equals(other.saveString())) return "In Controls: " + Component.translatable(other.getName()).getString();
         }
         return "";
     }
 
-    public String assign(KeyMapping global, MacroProfile profile, KeyEvent event) {
-        var key = InputConstants.getKey(event);
+    public String assign(KeyMapping global, MacroProfile profile, int keyCode, int scanCode, int modifiers) {
+        var key = ClientCompat.keyFromInput(keyCode, scanCode, modifiers);
         String conflict = conflict(key.getName(), profile, global);
         if (!conflict.isEmpty()) return conflict;
         if (global != null) {
@@ -127,12 +123,13 @@ public final class Hotkeys {
         return "";
     }
 
-    public boolean menuMatches(KeyEvent event) {
-        return !editor.isUnbound() && editor.matches(event) && parse(editor.saveString()) != null
-                && gameConflict(editor.saveString(), editor).isEmpty();
+    public boolean menuMatches(int keyCode, int scanCode, int modifiers) {
+        return !editor.mapping.isUnbound() && ClientCompat.matches(editor.mapping, keyCode, scanCode, modifiers)
+                && parse(editor.mapping.saveString()) != null
+                && gameConflict(editor.mapping.saveString(), editor.mapping).isEmpty();
     }
 
-    private void discard() { for (Press key : slots) key.poll(); }
+    private void discard() { for (Press key : active) key.poll(); }
 
     public void tick(Minecraft client, MacroEngine engine, long now, Runnable open) {
         boolean cancel = emergency.poll();
@@ -148,26 +145,26 @@ public final class Hotkeys {
             discard();
             if (cancel) engine.cancel("Emergency stop");
             else if (settings) {
-                if (parse(editor.saveString()) != null && gameConflict(editor.saveString(), editor).isEmpty()) open.run();
+                if (parse(editor.mapping.saveString()) != null && gameConflict(editor.mapping.saveString(), editor.mapping).isEmpty()) open.run();
                 else engine.block("Change the settings key in Controls", now);
             } else engine.stop();
             return;
         }
-        if (held != null && engine.isActive() && !held.isDown()) {
+        if (held != null && engine.isActive() && !held.mapping.isDown()) {
             engine.cancel("Activation key released");
             discard();
             held = null;
             return;
         }
         if (!engine.isActive()) held = null;
-        for (Press binding : slots) {
-            if (binding.profile == null || !binding.poll()) continue;
+        for (Press binding : active) {
+            if (!binding.poll()) continue;
             MacroProfile profile = binding.profile;
             String problem = conflict(profile.key, profile, null);
             if (!problem.isEmpty()) engine.block("Blocked: " + problem, now);
-            else if (emergency.isUnbound() || parse(emergency.saveString()) == null || !gameConflict(emergency.saveString(), emergency).isEmpty()) {
+            else if (emergency.mapping.isUnbound() || parse(emergency.mapping.saveString()) == null || !gameConflict(emergency.mapping.saveString(), emergency.mapping).isEmpty()) {
                 engine.block("Set a unique emergency key in Controls", now);
-            } else if (profile.holdToRun && !binding.isDown()) engine.block("Keep the activation key held", now);
+            } else if (profile.holdToRun && !binding.mapping.isDown()) engine.block("Keep the activation key held", now);
             else if (engine.start(profile, now)) held = profile.holdToRun ? binding : null;
         }
     }

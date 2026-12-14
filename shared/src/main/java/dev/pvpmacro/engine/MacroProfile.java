@@ -31,7 +31,12 @@ public final class MacroProfile {
         return action;
     }
 
-    public MacroProfile copy() {
+    public MacroProfile copy() { return copy(false); }
+
+    /** Snapshot only the enabled sequence that can actually execute, ending at the first Stop action. */
+    public MacroProfile executionCopy() { return copy(true); }
+
+    private MacroProfile copy(boolean executableOnly) {
         MacroProfile copy = new MacroProfile(name);
         copy.id = id;
         copy.description = description;
@@ -46,7 +51,15 @@ public final class MacroProfile {
         copy.betweenMs = betweenMs;
         copy.afterUseMs = afterUseMs;
         copy.jitterMs = jitterMs;
-        for (MacroAction a : actions) copy.actions.add(a.copy());
+        for (MacroAction action : actions) {
+            if (executableOnly && !action.enabled) continue;
+            MacroAction snapshot = action.copy();
+            if (executableOnly && snapshot.type == ActionType.PARALLEL && snapshot.children != null) {
+                snapshot.children.removeIf(child -> child == null || !child.enabled);
+            }
+            copy.actions.add(snapshot);
+            if (executableOnly && action.type == ActionType.FINISH) break;
+        }
         return copy;
     }
 }

@@ -10,7 +10,6 @@ import dev.pvpmacro.engine.Preview;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
-import net.minecraft.client.input.KeyEvent;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -29,6 +28,15 @@ abstract class EditorScreen extends ActionsScreen {
         this.game = game;
     }
 
+    @Override public void removed() {
+        super.removed();
+        if (preview != null) {
+            preview.engine.cancel("Preview screen left");
+            preview = null;
+        }
+        logLines = null;
+    }
+
     @Override protected void content() {
         label(x, top + 7 + (size - 8) / 2, fit("PvP Macro  /  " + page.title, w - 104), WHITE);
         button(x + w - 96, top + 6, 96, config.advanced ? "Mode: Advanced" : "Mode: Beginner",
@@ -41,8 +49,10 @@ abstract class EditorScreen extends ActionsScreen {
         switch (page) {
             case EDITOR -> editor();
             case GROUPS -> groups();
+            case SEQUENTIAL -> sequential();
             case TYPES -> types();
             case STEP -> step();
+            case PARALLEL -> parallel();
             case PROFILES -> profiles();
             case PROFILE -> profile();
             case SETTINGS -> settings();
@@ -87,6 +97,10 @@ abstract class EditorScreen extends ActionsScreen {
         });
     }
 
+    @Override protected String runtimeCompatibilityWarning(dev.pvpmacro.engine.MacroAction group) {
+        return game.parallelWarning(group);
+    }
+
     @Override protected void go(Page next) {
         history.push(new Location(page, offset));
         show(next, 0);
@@ -94,10 +108,12 @@ abstract class EditorScreen extends ActionsScreen {
 
     @Override protected void root(Page next) {
         history.clear();
+        if (next != Page.PARALLEL) resetActionContext();
         show(next, 0);
     }
 
     private void show(Page next, int scroll) {
+        if (next == Page.EDITOR) resetActionContext();
         if (preview != null && next != Page.TEST) {
             preview.engine.cancel("Left preview");
             preview = null;
@@ -288,12 +304,13 @@ abstract class EditorScreen extends ActionsScreen {
         if (page != Page.LOG) logLines = null;
     }
 
-    @Override public boolean keyPressed(KeyEvent event) {
-        if (page == Page.TEST && preview != null && preview.engine.isActive() && keys.emergency().matches(event)) {
+    @Override protected boolean handleKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (page == Page.TEST && preview != null && preview.engine.isActive()
+                && ClientCompat.matches(keys.emergency(), keyCode, scanCode, modifiers)) {
             preview.engine.cancel("Preview stopped");
             return true;
         }
-        return super.keyPressed(event);
+        return super.handleKeyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override protected String status() {

@@ -9,7 +9,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -19,16 +18,22 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 public final class PvpMacroClient implements ClientModInitializer {
+    private static final Logger LOGGER = LoggerFactory.getLogger("pvpmacro");
     private static final String BUTTON = "PvP Macro Settings";
+    private final Set<Screen> keyHandlers = Collections.newSetFromMap(new WeakHashMap<>());
     private ConfigStore store;
     private MacroEngine engine;
     private Hotkeys keys;
-    private RuntimeException reported;
+    private Overlay overlay;
 
     public static long now() { return System.nanoTime() / 1_000_000L; }
 
@@ -36,19 +41,48 @@ public final class PvpMacroClient implements ClientModInitializer {
         store = new ConfigStore(FabricLoader.getInstance().getConfigDir());
         engine = new MacroEngine(new RuntimePlatform(), store.config());
         keys = new Hotkeys(store.config());
-        ScreenEvents.AFTER_INIT.register(this::menu);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> engine.cancel("Disconnected"));
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> engine.cancel("Client stopping"));
+        ScreenEvents.AFTER_INIT.register(this::safeMenu);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            engine.cancel("Disconnected");
+            reportMacroFailure();
+        });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            engine.cancel("Client stopping");
+            reportMacroFailure();
+        });
+        overlay = new Overlay(engine, store.config());
+        overlay.update(now());
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
             long time = now();
-            keys.tick(client, engine, time, () -> open(client, null));
-            engine.tick(time);
-            if (engine.lastFailure() != null && reported != engine.lastFailure()) {
-                reported = engine.lastFailure();
-                LoggerFactory.getLogger("pvpmacro").error(engine.message(), reported);
+            try {
+                keys.tick(client, engine, time, () -> open(client, null));
+            } catch (RuntimeException failure) {
+                LOGGER.error("Input subsystem failed; cancelling any active macro", failure);
+                engine.cancel("Input subsystem error");
             }
+            try {
+                engine.tick(time);
+            } catch (RuntimeException failure) {
+                LOGGER.error("Macro engine safety boundary caught an unexpected error", failure);
+                engine.cancel("Macro engine error");
+            }
+            reportMacroFailure();
+            overlay.update(time);
         });
-        ControllerScreen.registerHud(new Overlay(engine, store.config()));
+        ControllerScreen.registerHud(overlay);
+    }
+
+    private void reportMacroFailure() {
+        RuntimeException failure = engine.takeFailure();
+        if (failure != null) LOGGER.error("Macro subsystem failed: {}", engine.message(), failure);
+    }
+
+    private void safeMenu(Minecraft client, Screen screen, int width, int height) {
+        try {
+            menu(client, screen, width, height);
+        } catch (RuntimeException failure) {
+            LOGGER.error("Menu integration subsystem failed", failure);
+        }
     }
 
     private void open(Minecraft client, Screen parent) {
@@ -62,11 +96,14 @@ public final class PvpMacroClient implements ClientModInitializer {
         boolean pause = screen instanceof PauseScreen p && p.showsPauseMenu();
         if (!pause && !(screen instanceof TitleScreen)) return;
         // TitleScreen inherits keyPressed. Use the screen event, not an injection into a missing override.
-        ScreenKeyboardEvents.allowKeyPress(screen).register((current, event) -> {
-            if (current.getFocused() instanceof EditBox || !keys.menuMatches(event)) return true;
-            open(client, current);
-            return false;
-        });
+        if (!keyHandlers.contains(screen)) {
+            ClientCompat.registerMenuKeyHandler(screen, (current, keyCode, scanCode, modifiers) -> {
+                if (current.getFocused() instanceof EditBox || !keys.menuMatches(keyCode, scanCode, modifiers)) return true;
+                open(client, current);
+                return false;
+            });
+            keyHandlers.add(screen);
+        }
         if (!pause) return;
         var widgets = ClientCompat.widgets(screen);
         if (widgets.stream().anyMatch(w -> BUTTON.equals(w.getMessage().getString()))) return;

@@ -10,16 +10,20 @@ public final class CameraController {
     CameraController(MacroPlatform platform) { this.platform = platform; }
 
     void capture() {
+        movedPitch = movedYaw = false;
+        appliedPitch = appliedYaw = 0;
         originalPitch = platform.pitch();
         originalYaw = platform.yaw();
-        movedPitch = movedYaw = false;
     }
 
     void begin() { appliedPitch = appliedYaw = 0; }
 
     void advance(MacroAction turn, float progress) {
-        float vertical = turn.vertical() * progress;
-        float horizontal = turn.horizontal() * progress;
+        advanceDeltas(turn.vertical() * progress, turn.horizontal() * progress);
+    }
+
+    /** Apply one coordinated camera update for orthogonal turns in a parallel group. */
+    void advanceDeltas(float vertical, float horizontal) {
         if (vertical != appliedPitch) {
             movedPitch = true;
             platform.pitch(Math.clamp(platform.pitch() + (vertical - appliedPitch), -90f, 90f));

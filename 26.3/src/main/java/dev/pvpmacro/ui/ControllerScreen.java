@@ -8,9 +8,12 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.resources.Identifier;
 
 public final class ControllerScreen extends EditorScreen {
+    private static final Identifier CHEST = Identifier.fromNamespaceAndPath("pvpmacro", "textures/gui/chest.png");
+
     public ControllerScreen(Screen parent, ConfigStore store, Hotkeys keys, MacroEngine engine) {
         super(parent, store, keys, engine);
     }
@@ -24,6 +27,10 @@ public final class ControllerScreen extends EditorScreen {
     @Override public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float delta) {
         paint(new Graphics(g));
         super.extractRenderState(g, x, y, delta);
+    }
+
+    @Override public boolean keyPressed(KeyEvent event) {
+        return handleKeyPressed(event.key(), event.keycode(), event.modifiers()) || super.keyPressed(event);
     }
 
     public static void registerHud(Overlay overlay) {

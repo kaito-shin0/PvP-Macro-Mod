@@ -4,14 +4,17 @@ Client-only Fabric mod. Build and manage keyboard-triggered profiles inside Mine
 
 | Minecraft | Runtime | Fabric Loader | Fabric API | File |
 | --- | --- | --- | --- | --- |
+| 1.21.1 | Java 21 | 0.20.1 | 0.116.19+1.21.1 | `PvPMacroController-1.21.1.jar` |
 | 1.21.11 | Java 21 | 0.20.1 | 0.141.7+1.21.11 | `PvPMacroController-1.21.11.jar` |
 | 26.3 | Java 25 | 0.20.1 | 0.169.0+26.3 | `PvPMacroController-26.3.jar` |
+
+Minecraft 1.21.1 is an additional target, not a feature-reduced edition. All three builds share the same macro engine, profile format, parallel-action support and settings; each JAR contains the adapter for its Minecraft/Fabric API generation. Use only the matching target JAR in an instance.
 
 ## Install in Zalith Launcher
 
 1. Back up the instance's `config/` and `options.txt`. Remove all previous copies of PvP Macro Controller, including renamed JARs, from that instance's `mods/`. Do not merge this archive into another mod.
 2. Choose the exact Java Edition version, matching Java runtime and Fabric installation above. Check whether your particular launcher supports the native libraries required by that Minecraft version. In particular, 26.3 uses SDL instead of GLFW.
-3. Copy the matching [Fabric API](https://modrinth.com/mod/fabric-api/versions) and **one** controller JAR into that instance's `mods/`. Don't put the source ZIP, development archives or both targets there.
+3. Copy the matching [Fabric API](https://modrinth.com/mod/fabric-api/versions) and **one** controller JAR into that instance's `mods/`. Don't put the source ZIP, development archives or multiple target JARs there.
 4. Restart. Press **B** on the title screen or in a world, or use **Pause > PvP Macro Settings**. There is intentionally no button on the title screen. The editor returns to its previous screen and does not disconnect you.
 5. Use **Options > Controls > Key Binds > PvP Macro Controller** to review global bindings. In Zalith, map free keyboard keys with both press and release events. A touch-only gesture that sends no keyboard event cannot activate a profile. A hardware keyboard may help isolate launcher issues. Android, ARM64, Zalith 2.9 and MobileGlues were not tested.
 
@@ -73,17 +76,18 @@ From the extracted archive root (or `fabric-mod/` in the full workspace), instal
 ```sh
 export JAVA_HOME=/path/to/jdk-25
 export PATH="$JAVA_HOME/bin:$PATH"
-chmod +x 1.21.11/gradlew 26.3/gradlew
+chmod +x 1.21.1/gradlew 1.21.11/gradlew 26.3/gradlew
+./1.21.1/gradlew -p 1.21.1 clean build --no-daemon -Porg.gradle.java.installations.paths=/path/to/jdk-21,/path/to/jdk-25
 ./1.21.11/gradlew -p 1.21.11 clean build --no-daemon -Porg.gradle.java.installations.paths=/path/to/jdk-21,/path/to/jdk-25
 ./26.3/gradlew -p 26.3 clean build --no-daemon
 python3 verify.py
 ```
 
-Outputs: `1.21.11/build/libs/PvPMacroController-1.21.11.jar` and `26.3/build/libs/PvPMacroController-26.3.jar`. The former uses Loom remapping from official Mojang names to intermediary; the latter uses the unobfuscated SDL game line with no remapping. Shared sources are in `shared/src/main/`. Each target supplies its own key helper, screen access and rendering adapter. Both builds run `shared/src/test/java/dev/pvpmacro/ControllerTest.java`. The verifier checks class headers, namespace, entrypoint, resources, absence of custom mixins, metadata and SHA-256. Run `sha256sum -c SHA256SUMS.txt` beside the downloaded files to check the release bundle.
+Outputs are `1.21.1/build/libs/PvPMacroController-1.21.1.jar`, `1.21.11/build/libs/PvPMacroController-1.21.11.jar` and `26.3/build/libs/PvPMacroController-26.3.jar`. The two 1.21.x targets use Loom remapping from official Mojang names to intermediary; 26.3 uses the unobfuscated SDL game line with no remapping. Shared logic and tests are under `shared/`; each target supplies only the adapters needed for its key, screen and rendering APIs. Each clean build runs `shared/src/test/java/dev/pvpmacro/ControllerTest.java`. The 1.21.1 adapter retains its legacy string-category, integer key-event and `HudRenderCallback` APIs; later targets use their newer key and HUD APIs. The verifier checks each JAR's class headers, namespace, entrypoint, resources, absence of custom mixins, exact metadata and SHA-256. CI artifacts include a per-JAR `.sha256` file; verify one from the directory containing that JAR, for example with `sha256sum -c PvPMacroController-1.21.1.sha256`.
 
 ### GitHub Actions
 
-Commit the **contents** of the source ZIP to the repository root, including `.github/workflows/build.yml` and the wrapper JARs. Under Actions > Build Fabric JARs, choose Run workflow. Open a successful run, scroll to Artifacts and download `PvPMacroController-1.21.11` and/or `PvPMacroController-26.3`. Extract each artifact ZIP to get the JAR and its checksum. Tags matching `v*` trigger a release job only after both independent jobs pass. Check `BUILD-VERIFICATION.md` for the status and scope of CI and in-game testing for this version.
+Under Actions > Build Fabric JARs, choose Run workflow. The workflow builds and tests all three targets independently, then checks that all three downloadable JARs and checksums are present. Open a successful run, scroll to Artifacts and download `PvPMacroController-1.21.1`, `PvPMacroController-1.21.11` or `PvPMacroController-26.3`. Extract each artifact ZIP to get the JAR and its checksum. Tags matching `v*` trigger a release job only after all three target builds and the aggregate artifact check pass. Check `BUILD-VERIFICATION.md` for the status and scope of CI and in-game testing for this version.
 
 ### Device and server checks still needed
 

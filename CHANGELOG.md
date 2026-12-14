@@ -1,7 +1,9 @@
 # Changelog
 
-## 2.1.0 — parallel action groups
+## 2.1.0 — parallel action groups and Minecraft 1.21.1 target
 
+- Add a separately configured Minecraft 1.21.1 Fabric build alongside 1.21.11 and 26.3; retain shared macro/profile behavior while using 1.21.1-specific key, screen, identifier and HUD adapters.
+- Build, test and publish three independently verified JARs: `PvPMacroController-1.21.1.jar`, `PvPMacroController-1.21.11.jar` and `PvPMacroController-26.3.jar`.
 - Add named, described Run Together groups with configurable start and completion waits; retain ordinary Run One After Another steps before and after any number of groups.
 - Add parallel-member editing for add, edit, enable/disable, reorder, duplicate, delete, duration, and per-action wait settings; groups can also be duplicated or removed.
 - Coordinate enabled group members on the client tick scheduler without threads. The parent macro waits for every member's duration and independent wait, with bounded finite actions and a group timeout.

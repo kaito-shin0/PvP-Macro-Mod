@@ -9,7 +9,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -98,8 +97,8 @@ public final class PvpMacroClient implements ClientModInitializer {
         if (!pause && !(screen instanceof TitleScreen)) return;
         // TitleScreen inherits keyPressed. Use the screen event, not an injection into a missing override.
         if (!keyHandlers.contains(screen)) {
-            ScreenKeyboardEvents.allowKeyPress(screen).register((current, event) -> {
-                if (current.getFocused() instanceof EditBox || !keys.menuMatches(event)) return true;
+            ClientCompat.registerMenuKeyHandler(screen, (current, keyCode, scanCode, modifiers) -> {
+                if (current.getFocused() instanceof EditBox || !keys.menuMatches(keyCode, scanCode, modifiers)) return true;
                 open(client, current);
                 return false;
             });

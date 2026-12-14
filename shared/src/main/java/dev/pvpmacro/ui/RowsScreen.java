@@ -4,7 +4,6 @@ import dev.pvpmacro.ClientCompat;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
 import org.slf4j.Logger;
@@ -16,7 +15,6 @@ import java.util.List;
 /** Reflow in scaled GUI pixels. Only visible rows have widgets, so offscreen items can't steal focus. */
 abstract class RowsScreen extends Screen {
     private static final Logger LOGGER = LoggerFactory.getLogger("pvpmacro");
-    protected static final net.minecraft.resources.Identifier CHEST = net.minecraft.resources.Identifier.fromNamespaceAndPath("pvpmacro", "textures/gui/chest.png");
     protected static final int LILAC = 0xFFC0ADFF, MINT = 0xFF86E4BD, WHITE = 0xFFF9F8FF, MUTED = 0xFFBBBED1, WARN = 0xFFFFBE80;
     protected Screen parent;
     protected int x, w, top, bottom, size, first, count, offset, footer, pitch;
@@ -121,10 +119,10 @@ abstract class RowsScreen extends Screen {
         return dy != 0 && scroll(dy < 0 ? 1 : -1);
     }
 
-    @Override public boolean keyPressed(KeyEvent event) {
-        if (event.key() == InputConstants.KEY_PAGEUP) return scroll(-count);
-        if (event.key() == InputConstants.KEY_PAGEDOWN) return scroll(count);
-        return super.keyPressed(event);
+    protected boolean handleKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == InputConstants.KEY_PAGEUP) return scroll(-count);
+        if (keyCode == InputConstants.KEY_PAGEDOWN) return scroll(count);
+        return false;
     }
 
     final void paint(Canvas canvas) {

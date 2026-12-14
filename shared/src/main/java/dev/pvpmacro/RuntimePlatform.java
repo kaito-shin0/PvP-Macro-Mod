@@ -37,7 +37,7 @@ public final class RuntimePlatform implements MacroPlatform {
         }
         // click() fans out to every mapping of the key. Never fire an unrelated control.
         for (var other : options.keyMappings) {
-            if (other != input && other.getCategory() != KeyMapping.Category.DEBUG && input.same(other)) {
+            if (other != input && !ClientCompat.isDebugCategory(other) && input.same(other)) {
                 throw new IllegalStateException(action + " shares a key. Check Controls");
             }
         }

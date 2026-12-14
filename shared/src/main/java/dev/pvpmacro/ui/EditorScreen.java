@@ -10,7 +10,6 @@ import dev.pvpmacro.engine.Preview;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
-import net.minecraft.client.input.KeyEvent;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -305,12 +304,13 @@ abstract class EditorScreen extends ActionsScreen {
         if (page != Page.LOG) logLines = null;
     }
 
-    @Override public boolean keyPressed(KeyEvent event) {
-        if (page == Page.TEST && preview != null && preview.engine.isActive() && keys.emergency().matches(event)) {
+    @Override protected boolean handleKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (page == Page.TEST && preview != null && preview.engine.isActive()
+                && ClientCompat.matches(keys.emergency(), keyCode, scanCode, modifiers)) {
             preview.engine.cancel("Preview stopped");
             return true;
         }
-        return super.keyPressed(event);
+        return super.handleKeyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override protected String status() {

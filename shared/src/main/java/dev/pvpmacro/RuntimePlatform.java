@@ -32,7 +32,7 @@ public final class RuntimePlatform implements MacroPlatform {
         String action = use ? "Use" : "Attack";
         if (input.isUnbound()) throw new IllegalStateException("Assign a control for " + action);
         if (checkPressed && input.isDown()) throw new IllegalStateException("Release " + action + " first");
-        if (hold && (use ? options.toggleUse() : options.toggleAttack()).get()) {
+        if (hold && ClientCompat.toggleMode(mc(), use)) {
             throw new IllegalStateException("Switch " + action + " from Toggle to Hold first");
         }
         // click() fans out to every mapping of the key. Never fire an unrelated control.
@@ -87,7 +87,7 @@ public final class RuntimePlatform implements MacroPlatform {
         if (use) holdingUse = false; else holdingAttack = false;
         var options = mc().options;
         KeyMapping key = use ? options.keyUse : options.keyAttack;
-        if (key.isDown()) key.setDown((use ? options.toggleUse() : options.toggleAttack()).get());
+        if (key.isDown()) key.setDown(ClientCompat.toggleMode(mc(), use));
     }
 
     public void notifyPlayer(String message) {

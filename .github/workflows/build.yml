@@ -13,7 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     name: PvPMacroController-${{ matrix.target }}
     strategy:
-      fail-fast: true
+      # Build every target independently so one failure does not hide validation for the others.
+      fail-fast: false
       matrix:
         target: ['1.21.1', '1.21.11', '26.3']
     steps:
@@ -34,6 +35,17 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
+          build_log="$RUNNER_TEMP/build-${TARGET}.log"
+          exec > >(tee -a "$build_log") 2>&1
+          report_failure() {
+            local status=$?
+            if (( status != 0 )); then
+              local details
+              details="$(tail -n 16 "$build_log" | tr '\n' ' ' | sed 's/%/%25/g;s/\r/%0D/g')"
+              printf '::error title=Build diagnostics::%s\n' "$details"
+            fi
+          }
+          trap report_failure EXIT
           if [ -d fabric-mod ]; then cd fabric-mod; fi
           if [ -f "$TARGET/gradle/wrapper/gradle-wrapper.jar" ]; then
             chmod +x "$TARGET/gradlew"
